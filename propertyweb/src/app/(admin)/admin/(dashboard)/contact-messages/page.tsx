@@ -51,6 +51,7 @@ export default function AdminContactMessagesPage() {
   const [totalElements, setTotalElements] = useState(0);
   const [readIds, setReadIds] = useState<Set<number>>(new Set());
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const confirm = useConfirm();
 
   useEffect(() => { setReadIds(getReadIds()); }, []);
@@ -113,6 +114,9 @@ export default function AdminContactMessagesPage() {
 
       <Card>
         <CardContent className="p-5">
+          {actionError && (
+            <div role="alert" className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{actionError}</div>
+          )}
           <div className="flex items-center justify-between mb-4">
             <div className="text-sm text-muted-foreground">
               {loading ? "Loading…" : `${totalElements} messages`}
@@ -224,9 +228,12 @@ export default function AdminContactMessagesPage() {
                               });
                               if (!ok) return;
                               try {
+                                setActionError(null);
                                 await apiFetch(`/api/admin/contact-messages/${m.id}`, { token: token ?? undefined, method: "DELETE" });
                                 load();
-                              } catch {}
+                              } catch (e: unknown) {
+                                setActionError((e as { message?: string })?.message ?? "Delete failed.");
+                              }
                             }}
                           >
                             <Trash2 className="size-3.5" />

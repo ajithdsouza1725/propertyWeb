@@ -112,7 +112,7 @@ export default function MainLoginPage() {
           {/* CTA */}
           <div className="flex gap-8 border-t border-white/10 pt-6">
             {[
-              { value: "500+",   label: "Listings" },
+              { value: "20+",    label: "Listings" },
               { value: "Free",   label: "To browse" },
               { value: "Direct", label: "Enquiries" },
             ].map((s) => (
@@ -127,7 +127,7 @@ export default function MainLoginPage() {
         {/* Footer */}
         <div className="relative flex items-center gap-2 text-xs text-white/30">
           <CheckCircle2 className="size-3.5 text-emerald-400/60" />
-          Trusted by 1,200+ buyers in Mangalore
+          Trusted by buyers in Mangalore
         </div>
       </aside>
 

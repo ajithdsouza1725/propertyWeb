@@ -51,7 +51,7 @@ export default function ContactPage() {
               <div className="text-muted-foreground">+91 98XX-XXX-XXX</div>
               <div className="text-muted-foreground">support@mangalorehomes.in</div>
               <div className="pt-2 font-semibold">Address</div>
-              <div className="text-muted-foreground">Mangalore, Karnataka (demo address)</div>
+              <div className="text-muted-foreground">Mangalore, Karnataka</div>
             </CardContent>
           </Card>
         </section>
@@ -72,7 +72,10 @@ export default function ContactPage() {
               ) : (
                 <>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Input placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} />
+                    <div>
+                      <Input placeholder="Your name *" value={name} onChange={(e) => setName(e.target.value)} />
+                      {name.length > 0 && !name.trim() && <p className="mt-1 text-xs text-destructive">Name is required</p>}
+                    </div>
                     <Input placeholder="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
                   </div>
                   <Input
@@ -81,12 +84,15 @@ export default function ContactPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
-                  <Textarea
-                    placeholder="How can we help?"
-                    rows={5}
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                  />
+                  <div>
+                    <Textarea
+                      placeholder="How can we help? *"
+                      rows={5}
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                    />
+                    {message.length > 0 && !message.trim() && <p className="mt-1 text-xs text-destructive">Message is required</p>}
+                  </div>
                   <Button
                     disabled={loading || !name.trim() || !message.trim()}
                     onClick={async () => {

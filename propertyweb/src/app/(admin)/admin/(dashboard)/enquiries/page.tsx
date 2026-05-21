@@ -56,6 +56,7 @@ export default function AdminEnquiriesPage() {
   const [editEnqOpen, setEditEnqOpen] = useState(false);
   const [editEnqForm, setEditEnqForm] = useState<Record<string, any>>({});
   const [editEnqSaving, setEditEnqSaving] = useState(false);
+  const [editEnqError, setEditEnqError] = useState<string | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q.trim()), 350);
@@ -479,6 +480,9 @@ export default function AdminEnquiriesPage() {
             <DialogTitle>Edit enquiry #{editEnqForm.id}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-3 mt-2">
+            {editEnqError && (
+              <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{editEnqError}</div>
+            )}
             <label className="grid gap-1">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Buyer name</span>
               <Input value={editEnqForm.buyerName ?? ""} onChange={(e) => setEditEnqForm({ ...editEnqForm, buyerName: e.target.value })} />
@@ -502,6 +506,7 @@ export default function AdminEnquiriesPage() {
                 onClick={async () => {
                   if (!editEnqForm.id) return;
                   setEditEnqSaving(true);
+                  setEditEnqError(null);
                   try {
                     await apiFetch(`/api/admin/enquiries/${editEnqForm.id}`, {
                       token: token ?? undefined,
@@ -515,7 +520,9 @@ export default function AdminEnquiriesPage() {
                     });
                     setEditEnqOpen(false);
                     await loadEnquiries();
-                  } catch {} finally { setEditEnqSaving(false); }
+                  } catch (e: unknown) {
+                    setEditEnqError(getApiErrorMessage(e, "Failed to save enquiry."));
+                  } finally { setEditEnqSaving(false); }
                 }}
               >
                 {editEnqSaving ? "Saving…" : "Save changes"}

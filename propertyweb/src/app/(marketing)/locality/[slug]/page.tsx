@@ -77,7 +77,8 @@ export default async function LocalityPage({
             Properties in {locality.name}
           </h1>
           <p className="mt-3 text-sm leading-7 text-muted-foreground">
-            This page is designed for SEO + discovery and will later show average prices, landmarks, and FAQs from your CMS tables.
+            Explore verified properties for sale and rent in {locality.name}, Mangalore.
+            Browse apartments, villas, plots and more from trusted owners and agents.
           </p>
 
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
@@ -98,7 +99,7 @@ export default async function LocalityPage({
             <Card className="border-muted/60">
               <CardContent className="p-5">
                 <div className="text-sm font-semibold tracking-tight">
-                  Quick stats (sample)
+                  Quick stats
                 </div>
                 <div className="mt-3 grid gap-2 text-sm text-muted-foreground">
                   <div className="flex items-center justify-between">
@@ -121,7 +122,7 @@ export default async function LocalityPage({
 
             <Card className="border-muted/60">
               <CardContent className="p-5">
-                <div className="text-sm font-semibold tracking-tight">FAQs (sample)</div>
+                <div className="text-sm font-semibold tracking-tight">FAQs</div>
                 <div className="mt-3 space-y-3 text-sm">
                   <div>
                     <div className="font-medium">Is this locality good for families?</div>

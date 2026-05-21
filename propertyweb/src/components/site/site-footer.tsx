@@ -101,10 +101,10 @@ export async function SiteFooter() {
             </h4>
             <ul className="space-y-3 text-sm">
               {[
-                { href: "/listings?type=apartments", label: "Apartments" },
-                { href: "/listings?type=houses", label: "Houses" },
-                { href: "/listings?type=villas", label: "Villas" },
-                { href: "/listings?type=plots-land", label: "Plots & Land" },
+                { href: "/listings?type=apartment", label: "Apartments" },
+                { href: "/listings?type=independent-house", label: "Houses" },
+                { href: "/listings?type=villa", label: "Villas" },
+                { href: "/listings?type=plot", label: "Plots & Land" },
                 { href: "/listings?type=commercial", label: "Commercial" },
               ].map((l) => (
                 <li key={l.href}>

@@ -48,31 +48,29 @@ export default function ComparePage() {
     const ids = getCompareIds();
     if (ids.length === 0) { setLoading(false); return; }
     setLoading(true);
+
+    // Try individual fetches first, fall back to bulk fetch
     Promise.all(
       ids.map((id) =>
         apiFetch<PropertyDetail>(`/api/public/properties/${id}`)
           .catch(() => null)
       )
     ).then((results) => {
-      setProperties(results.filter(Boolean) as PropertyDetail[]);
-      setLoading(false);
-    });
-  }, []);
-
-  // Try fetching by slug from the public list if direct ID fetch fails
-  useEffect(() => {
-    const ids = getCompareIds();
-    if (ids.length === 0) { setLoading(false); return; }
-    setLoading(true);
-    // Fetch all properties in one call then filter
-    apiFetch<{ content: PropertyDetail[] }>("/api/public/properties?size=500")
-      .then((data) => {
-        const all = data.content ?? [];
-        const matched = ids.map((id) => all.find((p) => p.id === id)).filter(Boolean) as PropertyDetail[];
-        setProperties(matched);
-      })
-      .catch(() => setProperties([]))
-      .finally(() => setLoading(false));
+      const found = results.filter(Boolean) as PropertyDetail[];
+      if (found.length > 0) {
+        setProperties(found);
+        setLoading(false);
+        return;
+      }
+      // Fallback: fetch all and filter by ID
+      return apiFetch<{ content: PropertyDetail[] }>("/api/public/properties?size=500")
+        .then((data) => {
+          const all = data.content ?? [];
+          const matched = ids.map((id) => all.find((p) => p.id === id)).filter(Boolean) as PropertyDetail[];
+          setProperties(matched);
+        })
+        .catch(() => setProperties([]));
+    }).finally(() => setLoading(false));
   }, []);
 
   if (loading) {

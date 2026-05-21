@@ -12,7 +12,7 @@ import { apiFetch, getApiErrorMessage } from "@/lib/api";
 
 import type { PageResponse } from "@/lib/page-response";
 import { Heart, MessageSquare, Bell } from "lucide-react";
-import { useAccessToken, useHydrated } from "@/lib/use-access-token";
+import { useAuth, useHydrated } from "@/lib/use-access-token";
 
 function AccountSkeleton() {
   return (
@@ -31,7 +31,8 @@ function AccountSkeleton() {
 
 export default function BuyerAccountPage() {
   const hydrated = useHydrated();
-  const token = useAccessToken();
+  const { user: authUser, loading: authLoading } = useAuth();
+  const token = authUser ? "cookie" : null;
   const router = useRouter();
   const [role, setRole] = useState<string | null>(null);
   const [saved, setSaved] = useState<PublicPropertySummary[]>([]);
@@ -42,8 +43,10 @@ export default function BuyerAccountPage() {
 
   // Hard gate: buyer account is login-only. Unauthenticated visitors bounce to /login;
   // sellers/admins bounce to their own portal so nobody lingers on the wrong page.
+  // IMPORTANT: wait for auth to finish loading before redirecting — otherwise
+  // the null-while-loading state causes a false redirect to /login.
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || authLoading) return;
     if (!token) {
       router.replace("/login");
       return;
@@ -51,7 +54,7 @@ export default function BuyerAccountPage() {
     if (role && role !== "buyer") {
       router.replace(role === "admin" ? "/admin" : "/seller");
     }
-  }, [hydrated, token, role, router]);
+  }, [hydrated, authLoading, token, role, router]);
 
   const load = useCallback(async () => {
     if (!token) {
@@ -96,7 +99,7 @@ export default function BuyerAccountPage() {
 
   // While hydrating / redirecting, show a lightweight placeholder so no protected
   // content flashes before the redirect effect runs.
-  if (!hydrated || !token || (role && role !== "buyer")) {
+  if (!hydrated || authLoading || !token || (role && role !== "buyer")) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center px-4 text-sm text-muted-foreground">
         <div className="flex items-center gap-2">

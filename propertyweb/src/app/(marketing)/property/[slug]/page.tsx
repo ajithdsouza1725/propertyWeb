@@ -371,20 +371,28 @@ export default async function PropertyDetailsPage({ params }: { params: Promise<
               <div className="rounded-2xl border overflow-hidden">
                 {/* Map embed — uses lat/lng if available, otherwise locality name */}
                 <div className="aspect-video w-full bg-muted">
-                  <iframe
-                    title="Property location"
-                    width="100%"
-                    height="100%"
-                    style={{ border: 0 }}
-                    loading="lazy"
-                    referrerPolicy="no-referrer-when-downgrade"
-                    src={
-                      property.latitude != null && property.longitude != null
-                        ? `https://www.google.com/maps/embed/v1/place?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY ?? ""}&q=${property.latitude},${property.longitude}&zoom=15`
-                        : `https://www.google.com/maps/embed/v1/place?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY ?? ""}&q=${encodeURIComponent((property.locality ?? "Mangalore") + ", Mangalore, Karnataka")}&zoom=13`
-                    }
-                    allowFullScreen
-                  />
+                  {process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY ? (
+                    <iframe
+                      title="Property location"
+                      width="100%"
+                      height="100%"
+                      style={{ border: 0 }}
+                      loading="lazy"
+                      referrerPolicy="no-referrer-when-downgrade"
+                      src={
+                        property.latitude != null && property.longitude != null
+                          ? `https://www.google.com/maps/embed/v1/place?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY}&q=${property.latitude},${property.longitude}&zoom=15`
+                          : `https://www.google.com/maps/embed/v1/place?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY}&q=${encodeURIComponent((property.locality ?? "Mangalore") + ", Mangalore, Karnataka")}&zoom=13`
+                      }
+                      allowFullScreen
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-muted-foreground">
+                      <MapPin className="size-8" />
+                      <span className="text-sm font-medium">{property.locality ?? "Mangalore"}</span>
+                      <span className="text-xs">Map preview unavailable</span>
+                    </div>
+                  )}
                 </div>
                 <div className="p-4">
                   <div className="flex items-start gap-3">

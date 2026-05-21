@@ -29,9 +29,9 @@ export default function AboutPage() {
             quality, and make enquiries direct and trackable.
           </p>
           <p className="mt-3 text-sm leading-7 text-muted-foreground">
-            This project is designed to scale with admin tooling: approvals,
-            locality management, homepage CMS, and SEO controls — all backed by a
-            clean Postgres schema.
+            Every listing is reviewed before it goes live. Sellers get a clean
+            dashboard to manage their properties, and buyers get direct, trackable
+            enquiries — no middlemen.
           </p>
           <div className="mt-6 flex gap-3">
             <Button asChild>

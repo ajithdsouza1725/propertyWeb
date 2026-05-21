@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { apiFetch, getApiErrorMessage } from "@/lib/api";
-// Auth handled by proxy — no direct token access needed
+import { useAuth } from "@/lib/use-access-token";
 import { Heart, Share2, Copy, Check, MessageCircle } from "lucide-react";
 
 export function PropertyDetailActions({
@@ -23,27 +23,27 @@ export function PropertyDetailActions({
   shareTitle: string;
   shareUrl: string;
 }) {
+  const { user, loading: authLoading } = useAuth();
+  const loggedIn = !!user;
   const [saved, setSaved] = useState(initialSaved);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const syncSaved = useCallback(async () => {
-    const token: string | null = null; // proxy handles auth
-    if (!token) {
+    if (!loggedIn) {
       setSaved(false);
       return;
     }
     try {
       const r = await apiFetch<{ saved: boolean }>(
         `/api/account/saved/check?propertyId=${propertyId}`,
-        { token },
       );
       setSaved(Boolean(r.saved));
     } catch {
       setSaved(false);
     }
-  }, [propertyId]);
+  }, [propertyId, loggedIn]);
 
   useEffect(() => {
     syncSaved();
@@ -78,10 +78,9 @@ export function PropertyDetailActions({
           variant={saved ? "default" : "secondary"}
           size="sm"
           className="gap-2"
-          disabled={loading}
+          disabled={loading || authLoading}
           onClick={async () => {
-            const token: string | null = null; // proxy handles auth
-            if (!token) {
+            if (!loggedIn) {
               window.location.href = `/login?next=${encodeURIComponent(shareUrl)}`;
               return;
             }
@@ -89,11 +88,11 @@ export function PropertyDetailActions({
             setMsg(null);
             try {
               if (saved) {
-                await apiFetch(`/api/account/saved/${propertyId}`, { token, method: "DELETE" });
+                await apiFetch(`/api/account/saved/${propertyId}`, { method: "DELETE" });
                 setSaved(false);
                 setMsg("Removed from saved.");
               } else {
-                await apiFetch(`/api/account/saved/${propertyId}`, { token, method: "POST" });
+                await apiFetch(`/api/account/saved/${propertyId}`, { method: "POST" });
                 setSaved(true);
                 setMsg("Saved to your list.");
               }

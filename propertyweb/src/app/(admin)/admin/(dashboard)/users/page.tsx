@@ -222,6 +222,7 @@ export default function AdminUsersPage() {
   const [form, setForm] = useState(() => emptyCreate());
   const [saving, setSaving] = useState(false);
   const [blockingId, setBlockingId] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const confirm = useConfirm();
 
   const canSave = useMemo(() => {
@@ -235,6 +236,7 @@ export default function AdminUsersPage() {
   const loadUsers = async () => {
     if (!apiOk) { setRows([]); setLoading(false); return; }
     setLoading(true);
+    setLoadError(null);
     const params = new URLSearchParams();
     if (q.trim()) params.set("q", q.trim());
     if (status !== "any") params.set("status", status);
@@ -243,8 +245,9 @@ export default function AdminUsersPage() {
         token: token ?? undefined,
       });
       setRows(r);
-    } catch {
+    } catch (e: unknown) {
       setRows([]);
+      setLoadError((e as { message?: string })?.message ?? "Could not load users.");
     } finally {
       setLoading(false);
     }
@@ -298,6 +301,8 @@ export default function AdminUsersPage() {
     try {
       await apiFetch(`/api/admin/users/${u.id}`, { token: token ?? undefined, method: "DELETE" });
       setRows((prev) => prev.map((x) => x.id === u.id ? { ...x, status: "blocked" } : x));
+    } catch (e: unknown) {
+      setLoadError((e as { message?: string })?.message ?? "Could not block user.");
     } finally {
       setBlockingId(null);
     }
@@ -393,6 +398,8 @@ export default function AdminUsersPage() {
                     }
                     setDialogOpen(false);
                     await loadUsers();
+                  } catch (e: unknown) {
+                    setLoadError((e as { message?: string })?.message ?? "Could not save user.");
                   } finally { setSaving(false); }
                 }}
               >
@@ -403,6 +410,9 @@ export default function AdminUsersPage() {
         </DialogContent>
       </Dialog>
 
+      {loadError && (
+        <div role="alert" className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{loadError}</div>
+      )}
       <Card>
         <CardContent className="p-5">
           {/* Filters */}

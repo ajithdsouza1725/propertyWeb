@@ -23,7 +23,7 @@ export function CompareBar() {
   if (count === 0) return null;
 
   return (
-    <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 animate-fade-up">
+    <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 animate-fade-up lg:bottom-4">
       <div className="flex items-center gap-3 rounded-2xl border bg-card px-5 py-3 shadow-lift">
         <Scale className="size-4 text-primary" />
         <span className="text-sm font-semibold">

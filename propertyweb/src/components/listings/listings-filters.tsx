@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,6 +61,13 @@ export function ListingsFilters() {
   const [q, setQ] = useState(params.get("q") ?? "");
   const [minBedrooms, setMinBedrooms] = useState(params.get("minBedrooms") ?? "");
   const [minAreaSqft, setMinAreaSqft] = useState(params.get("minAreaSqft") ?? "");
+
+  // Sync local state when URL params change (e.g. after category click navigation)
+  useEffect(() => { setLocality(params.get("locality") ?? "any"); }, [params.get("locality")]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setType(typeFromUrl || "any"); }, [typeFromUrl]);
+  useEffect(() => { setQ(params.get("q") ?? ""); }, [params.get("q")]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setMinBedrooms(params.get("minBedrooms") ?? ""); }, [params.get("minBedrooms")]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setMinAreaSqft(params.get("minAreaSqft") ?? ""); }, [params.get("minAreaSqft")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeCategory = detectActiveCategory(purposeFromUrl, typeFromUrl);
 

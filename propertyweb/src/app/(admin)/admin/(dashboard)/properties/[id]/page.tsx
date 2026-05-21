@@ -70,6 +70,7 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState<Record<string, any>>({});
   const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [similar, setSimilar] = useState<any[]>([]);
   const confirm = useConfirm();
 
@@ -507,6 +508,9 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
             <EditDialogTitle>Edit property</EditDialogTitle>
           </EditDialogHeader>
           <div className="grid gap-3 mt-2">
+            {editError && (
+              <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{editError}</div>
+            )}
             <label className="grid gap-1">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Title</span>
               <Input value={editForm.title ?? ""} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} />
@@ -574,6 +578,7 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
                 disabled={editSaving}
                 onClick={async () => {
                   setEditSaving(true);
+                  setEditError(null);
                   try {
                     await apiFetch(`/api/admin/properties/${property.id}`, {
                       token: token ?? undefined,
@@ -581,10 +586,11 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
                       body: editForm,
                     });
                     setEditOpen(false);
-                    // Reload property data
                     const fresh = await apiFetch(`/api/admin/properties/${property.id}`, { token: token ?? undefined });
                     setProperty(fresh);
-                  } catch {} finally { setEditSaving(false); }
+                  } catch (e: unknown) {
+                    setEditError(getApiErrorMessage(e, "Failed to save changes."));
+                  } finally { setEditSaving(false); }
                 }}
               >
                 {editSaving ? "Saving…" : "Save changes"}

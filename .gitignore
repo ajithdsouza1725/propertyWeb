@@ -27,3 +27,6 @@ uploads/
 
 # === Claude ===
 .claude/
+
+# === Jetro ===
+.jetro/

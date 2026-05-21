@@ -23,6 +23,19 @@ function purposeLabel(p?: string) {
   return m[p.toLowerCase()] ?? p;
 }
 
+const TYPE_LABELS: Record<string, string> = {
+  apartment: "Apartments",
+  villa: "Villas",
+  "independent-house": "Houses",
+  plot: "Plots & Land",
+  commercial: "Commercial Properties",
+};
+
+function typeLabel(t?: string) {
+  if (!t) return null;
+  return TYPE_LABELS[t.toLowerCase()] ?? (t.charAt(0).toUpperCase() + t.slice(1));
+}
+
 export default async function ListingsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const purpose = first(sp.purpose);
@@ -80,10 +93,12 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
 
   const rows = payload.content ?? [];
   const total = payload.totalElements;
-  const totalPages = Math.max(0, payload.totalPages);
+  const totalPages = Math.max(1, payload.totalPages);
   const size = payload.size || 12;
-  const start = total === 0 ? 0 : page * size + 1;
-  const end = Math.min((page + 1) * size, total);
+  // Clamp page to valid range so out-of-bounds URLs don't show nonsensical ranges
+  const safePage = Math.min(page, Math.max(0, totalPages - 1));
+  const start = total === 0 ? 0 : Math.min(safePage * size + 1, total);
+  const end = Math.min((safePage + 1) * size, total);
 
   function pageHref(nextPage: number) {
     const p = new URLSearchParams();
@@ -133,8 +148,12 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
           <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-                {purpose ? `Properties to ${purposeLabel(purpose)}` : "All properties"}
-                {locality ? ` in ${locality}` : " in Mangalore"}
+                {type
+                  ? typeLabel(type)
+                  : purpose
+                    ? `Properties to ${purposeLabel(purpose)}`
+                    : "All properties"}
+                {locality ? ` in ${locality.charAt(0).toUpperCase() + locality.slice(1)}` : " in Mangalore"}
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 {total === 0
@@ -212,12 +231,12 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                 {totalPages > 1 && (
                   <div className="mt-8 flex items-center justify-between border-t pt-6">
                     <div className="text-sm text-muted-foreground">
-                      Page {page + 1} of {totalPages}
+                      Page {safePage + 1} of {totalPages}
                     </div>
                     <div className="flex items-center gap-2">
-                      {page > 0 ? (
+                      {safePage > 0 ? (
                         <Button variant="outline" size="sm" className="rounded-xl" asChild>
-                          <Link href={pageHref(page - 1)}>
+                          <Link href={pageHref(safePage - 1)}>
                             <ChevronLeft className="size-4 mr-1" /> Previous
                           </Link>
                         </Button>
@@ -229,16 +248,16 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                       {/* Page numbers */}
                       <div className="hidden items-center gap-1 sm:flex">
                         {Array.from({ length: Math.min(5, totalPages) }).map((_, i) => {
-                          const pg = Math.max(0, Math.min(page - 2, totalPages - 5)) + i;
+                          const pg = Math.max(0, Math.min(safePage - 2, totalPages - 5)) + i;
                           return (
                             <Button
                               key={pg}
-                              variant={pg === page ? "default" : "outline"}
+                              variant={pg === safePage ? "default" : "outline"}
                               size="sm"
                               className="w-9 p-0 rounded-xl"
-                              asChild={pg !== page}
+                              asChild={pg !== safePage}
                             >
-                              {pg !== page ? (
+                              {pg !== safePage ? (
                                 <Link href={pageHref(pg)}>{pg + 1}</Link>
                               ) : (
                                 <span>{pg + 1}</span>
@@ -247,9 +266,9 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
                           );
                         })}
                       </div>
-                      {page < totalPages - 1 ? (
+                      {safePage < totalPages - 1 ? (
                         <Button variant="outline" size="sm" className="rounded-xl" asChild>
-                          <Link href={pageHref(page + 1)}>
+                          <Link href={pageHref(safePage + 1)}>
                             Next <ChevronRight className="size-4 ml-1" />
                           </Link>
                         </Button>
