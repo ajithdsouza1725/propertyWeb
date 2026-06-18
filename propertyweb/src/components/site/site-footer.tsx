@@ -8,9 +8,9 @@ function str(v: unknown, fallback: string) {
 }
 
 export async function SiteFooter() {
-  let siteName = "MangaloreHomes";
+  let siteName = "RohanReality";
   let supportPhone = "+91 98XX-XXX-XXX";
-  let supportEmail = "support@mangalorehomes.in";
+  let supportEmail = "support@rohanreality.in";
   try {
     const s = await apiFetch<Record<string, unknown>>("/api/public/cms/settings");
     siteName = str(s.siteName, siteName);
@@ -28,15 +28,27 @@ export async function SiteFooter() {
           {/* Column 1 — Brand */}
           <div className="md:col-span-4">
             <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-lg bg-white/15 ring-1 ring-white/20">
-                <svg viewBox="0 0 20 20" className="size-5 text-white" fill="currentColor">
-                  <path d="M10 2.5L2 9h2v8.5h4.5V13h3v4.5H16V9h2L10 2.5z" />
-                </svg>
+              <svg width="38" height="38" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="ft-gold" x1="12" y1="8" x2="36" y2="40">
+                    <stop offset="0%" stopColor="#e8c15a" />
+                    <stop offset="40%" stopColor="#d4a030" />
+                    <stop offset="70%" stopColor="#f0d060" />
+                    <stop offset="100%" stopColor="#c89520" />
+                  </linearGradient>
+                </defs>
+                <rect width="48" height="48" rx="12" fill="#111" />
+                <rect x="0.5" y="0.5" width="47" height="47" rx="11.5" stroke="#c89520" strokeOpacity="0.3" />
+                <path d="M14.5 37V11.5h9.2c2.2 0 3.9.6 5.1 1.8 1.2 1.2 1.8 2.8 1.8 4.7 0 1.5-.4 2.8-1.2 3.9-.8 1.1-2 1.8-3.4 2.1L33.5 37h-4.8l-6.8-12.2h-2.6V37h-4.8zm4.8-16.2h4.2c1.1 0 2-.3 2.6-1 .6-.6.9-1.5.9-2.5s-.3-1.8-.9-2.4c-.6-.6-1.5-1-2.6-1h-4.2v6.9z" fill="url(#ft-gold)" />
+                <path d="M18 9l2-2.5 2 1.5 2-1.5 2-1.5 2 1.5 2-1.5L32 9h-14z" fill="url(#ft-gold)" fillOpacity="0.45" />
+              </svg>
+              <div>
+                <span className="text-xl font-bold text-white">{siteName}</span>
+                <span className="block text-[9px] font-semibold uppercase tracking-[.25em] text-amber-400/60">Luxury Living</span>
               </div>
-              <span className="text-xl font-bold text-white">{siteName}</span>
             </div>
             <p className="mt-4 text-sm text-white/60 leading-relaxed">
-              Mangalore&apos;s trusted property marketplace. Browse verified listings,
+              Your trusted property marketplace in Mangalore. Browse verified listings,
               connect with genuine owners and agents, and find your dream home.
             </p>
 

@@ -365,7 +365,7 @@ export default async function HomePage() {
       <section className="scroll-animate bg-surface py-14 md:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="text-center">
-            <p className="eyebrow mb-1.5">Why MangaloreHomes</p>
+            <p className="eyebrow mb-1.5">Why RohanReality</p>
             <h2 className="section-heading">Built on Trust</h2>
           </div>
 
@@ -448,7 +448,7 @@ export default async function HomePage() {
             Ready to Find Your Home?
           </h2>
           <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-white/70">
-            Join 7,000+ families who found their home through MangaloreHomes
+            Join 7,000+ families who found their home through RohanReality
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link href="/listings" className="pulse-glow inline-flex h-12 items-center gap-2 rounded-xl bg-white px-7 text-sm font-bold text-primary shadow-lg transition-all hover:-translate-y-0.5 hover:shadow-xl press-effect">

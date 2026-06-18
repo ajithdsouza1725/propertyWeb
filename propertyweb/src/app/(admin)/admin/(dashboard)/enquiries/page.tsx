@@ -279,7 +279,7 @@ export default function AdminEnquiriesPage() {
                             )}
                             {e.buyerPhone && (
                               <a
-                                href={`https://wa.me/91${e.buyerPhone.replace(/\D/g,"").slice(-10)}?text=${encodeURIComponent("Hi " + (e.buyerName || "") + ", regarding your enquiry on MangaloreHomes...")}`}
+                                href={`https://wa.me/91${e.buyerPhone.replace(/\D/g,"").slice(-10)}?text=${encodeURIComponent("Hi " + (e.buyerName || "") + ", regarding your enquiry on RohanReality...")}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="text-[11px] font-medium text-emerald-600 hover:underline"

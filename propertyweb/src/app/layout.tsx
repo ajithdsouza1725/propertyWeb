@@ -16,8 +16,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "MangaloreHomes — Buy & List Property in Mangalore",
-    template: "%s — MangaloreHomes",
+    default: "RohanReality — Buy & List Property in Mangalore",
+    template: "%s — RohanReality",
   },
   description:
     "Discover verified properties across Kadri, Bejai, Kottara, Attavar and more. Buy, list and manage enquiries — all in one place.",

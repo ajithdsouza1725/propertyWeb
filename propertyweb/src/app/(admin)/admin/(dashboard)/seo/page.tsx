@@ -198,7 +198,7 @@ export default function AdminSeoPage() {
                 Meta title
               </label>
               <Input
-                placeholder="MangaloreHomes — Buy Property in Mangalore"
+                placeholder="RohanReality — Buy Property in Mangalore"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 disabled={loading || !apiOk}

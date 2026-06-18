@@ -24,7 +24,7 @@ export default function AboutPage() {
             Built for Mangalore — with clarity and trust.
           </h1>
           <p className="mt-4 text-sm leading-7 text-muted-foreground">
-            MangaloreHomes is a focused property marketplace for buyers, renters,
+            RohanReality is a focused property marketplace for buyers, renters,
             owners, and agents. The goal is simple: reduce noise, improve listing
             quality, and make enquiries direct and trackable.
           </p>

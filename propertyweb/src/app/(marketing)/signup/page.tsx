@@ -169,7 +169,7 @@ export default function SignupPage() {
         <div className="mb-8 text-center">
           <h1 className="text-2xl font-black tracking-tight md:text-3xl">Create your account</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Choose how you&apos;d like to use MangaloreHomes
+            Choose how you&apos;d like to use RohanReality
           </p>
         </div>
 

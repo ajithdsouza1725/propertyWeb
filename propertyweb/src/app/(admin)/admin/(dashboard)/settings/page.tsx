@@ -24,7 +24,7 @@ type FieldDef = {
 };
 
 const SITE_FIELDS: FieldDef[] = [
-  { key: "siteName", label: "Site name", placeholder: "MangaloreHomes" },
+  { key: "siteName", label: "Site name", placeholder: "RohanReality" },
   { key: "siteTagline", label: "Tagline / description", placeholder: "Mangalore's trusted property portal" },
   { key: "logoUrl", label: "Logo URL", placeholder: "https://..." },
   { key: "faviconUrl", label: "Favicon URL", placeholder: "https://..." },
@@ -47,7 +47,7 @@ const SOCIAL_FIELDS: FieldDef[] = [
 const LEGAL_FIELDS: FieldDef[] = [
   { key: "reraNumber", label: "RERA registration number", placeholder: "PRM/KA/RERA/..." },
   { key: "gstNumber", label: "GST number", placeholder: "29AABCU..." },
-  { key: "companyName", label: "Legal entity name", placeholder: "MangaloreHomes Pvt. Ltd." },
+  { key: "companyName", label: "Legal entity name", placeholder: "RohanReality Pvt. Ltd." },
 ];
 
 const ANALYTICS_FIELDS: FieldDef[] = [

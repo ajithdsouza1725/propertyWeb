@@ -31,7 +31,7 @@ export default function AdminDashboardLayout({
       <div className="flex">
         <AppSidebar
           title="Admin"
-          subtitle="MangaloreHomes"
+          subtitle="RohanReality"
           items={[
             // ── Core operations
             { href: "/admin", label: "Dashboard", icon: <LayoutDashboard className="size-4" />, group: "Overview" },

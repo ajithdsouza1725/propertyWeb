@@ -43,11 +43,20 @@ export function AppSidebar({
     <aside className="hidden w-[240px] shrink-0 flex-col bg-slate-950 text-white lg:flex" style={{ minHeight: "100dvh" }}>
       {/* Brand */}
       <div className="flex items-center gap-3 px-5 py-5">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/10">
-          <svg viewBox="0 0 20 20" className="size-4 text-white" fill="currentColor">
-            <path d="M10 2.5L2 9h2v8.5h4.5V13h3v4.5H16V9h2L10 2.5z" />
-          </svg>
-        </div>
+        <svg width="36" height="36" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="sb-gold" x1="12" y1="8" x2="36" y2="40">
+              <stop offset="0%" stopColor="#e8c15a" />
+              <stop offset="40%" stopColor="#d4a030" />
+              <stop offset="70%" stopColor="#f0d060" />
+              <stop offset="100%" stopColor="#c89520" />
+            </linearGradient>
+          </defs>
+          <rect width="48" height="48" rx="12" fill="#111" />
+          <rect x="0.5" y="0.5" width="47" height="47" rx="11.5" stroke="#c89520" strokeOpacity="0.3" />
+          <path d="M14.5 37V11.5h9.2c2.2 0 3.9.6 5.1 1.8 1.2 1.2 1.8 2.8 1.8 4.7 0 1.5-.4 2.8-1.2 3.9-.8 1.1-2 1.8-3.4 2.1L33.5 37h-4.8l-6.8-12.2h-2.6V37h-4.8zm4.8-16.2h4.2c1.1 0 2-.3 2.6-1 .6-.6.9-1.5.9-2.5s-.3-1.8-.9-2.4c-.6-.6-1.5-1-2.6-1h-4.2v6.9z" fill="url(#sb-gold)" />
+          <path d="M18 9l2-2.5 2 1.5 2-1.5 2-1.5 2 1.5 2-1.5L32 9h-14z" fill="url(#sb-gold)" fillOpacity="0.45" />
+        </svg>
         <div className="min-w-0">
           <div className="truncate text-sm font-black tracking-tight text-white">{title}</div>
           {subtitle && (

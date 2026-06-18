@@ -122,7 +122,7 @@ export type SampleTestimonial = {
 };
 
 export const SAMPLE_TESTIMONIALS: SampleTestimonial[] = [
-  { id: 1, name: "Priya Shetty",   designation: "Homeowner, Bejai",        comment: "Found our dream home in Bejai through MangaloreHomes. The verification process gave us complete peace of mind. Highly recommended!" },
+  { id: 1, name: "Priya Shetty",   designation: "Homeowner, Bejai",        comment: "Found our dream home in Bejai through RohanReality. The verification process gave us complete peace of mind. Highly recommended!" },
   { id: 2, name: "Rahul Hegde",    designation: "Property Investor",       comment: "The zero brokerage model saved me a lot. I dealt directly with the owner and closed the deal in 2 weeks. Great platform." },
   { id: 3, name: "Vikram Shenoy",  designation: "First-time Buyer, Kadri", comment: "As a first-time buyer, the listing verification and direct owner contact made the entire process smooth and trustworthy." },
 ];

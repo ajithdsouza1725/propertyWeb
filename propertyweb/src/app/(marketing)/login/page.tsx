@@ -77,7 +77,7 @@ export default function MainLoginPage() {
           <div className="flex size-9 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15">
             <Building2 className="size-5 text-white" />
           </div>
-          <span className="text-base font-bold text-white">MangaloreHomes</span>
+          <span className="text-base font-bold text-white">RohanReality</span>
         </div>
 
         {/* Hero */}
@@ -141,7 +141,7 @@ export default function MainLoginPage() {
             </div>
             <h2 className="mt-4 text-2xl font-black tracking-tight">Welcome back</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Sign in to your MangaloreHomes account
+              Sign in to your RohanReality account
             </p>
           </div>
 

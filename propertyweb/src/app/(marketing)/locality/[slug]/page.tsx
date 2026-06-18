@@ -28,8 +28,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const loc = await getLocality(slug);
   if (!loc) return { title: "Locality Not Found" };
-  const title = `Properties in ${loc.name}, Mangalore | MangaloreHomes`;
-  const description = `Browse verified properties in ${loc.name}, Mangalore. Apartments, villas, plots and more. Buy, rent or sell on MangaloreHomes.`;
+  const title = `Properties in ${loc.name}, Mangalore | RohanReality`;
+  const description = `Browse verified properties in ${loc.name}, Mangalore. Apartments, villas, plots and more. Buy, rent or sell on RohanReality.`;
   return { title, description, openGraph: { title, description } };
 }
 

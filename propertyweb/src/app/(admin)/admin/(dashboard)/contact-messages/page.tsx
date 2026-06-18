@@ -194,7 +194,7 @@ export default function AdminContactMessagesPage() {
                                   <Phone className="size-3" /> {m.phone}
                                 </a>
                                 <a
-                                  href={`https://wa.me/91${m.phone.replace(/\D/g,"").slice(-10)}?text=${encodeURIComponent("Hi " + m.name + ", thank you for contacting MangaloreHomes...")}`}
+                                  href={`https://wa.me/91${m.phone.replace(/\D/g,"").slice(-10)}?text=${encodeURIComponent("Hi " + m.name + ", thank you for contacting RohanReality...")}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-[11px] font-medium text-emerald-600 hover:underline"
@@ -204,7 +204,7 @@ export default function AdminContactMessagesPage() {
                               </div>
                             )}
                             {m.email && (
-                              <a href={`mailto:${m.email}?subject=Re: Your message to MangaloreHomes`} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                              <a href={`mailto:${m.email}?subject=Re: Your message to RohanReality`} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
                                 <Mail className="size-3" /> {m.email}
                               </a>
                             )}

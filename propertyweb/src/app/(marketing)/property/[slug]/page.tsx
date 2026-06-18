@@ -151,8 +151,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!p) return { title: "Property Not Found" };
 
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
-  const title = `${p.title}${p.locality ? ` in ${p.locality}` : ""}, Mangalore | MangaloreHomes`;
-  const description = (p.description ?? "").slice(0, 160) || `${p.title} — verified property listing on MangaloreHomes.`;
+  const title = `${p.title}${p.locality ? ` in ${p.locality}` : ""}, Mangalore | RohanReality`;
+  const description = (p.description ?? "").slice(0, 160) || `${p.title} — verified property listing on RohanReality.`;
   const ogImage = p.imageUrls?.[0] ? mediaAbsoluteUrl(p.imageUrls[0]) : undefined;
 
   return {

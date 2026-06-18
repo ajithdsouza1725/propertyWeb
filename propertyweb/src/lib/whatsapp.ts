@@ -9,5 +9,5 @@ export function buildPropertyMessage(property: {
   locality: string;
   price: string;
 }): string {
-  return `Hi, I found your property on MangaloreHomes and I'm interested.\n\nProperty: ${property.title}\nLocation: ${property.locality}, Mangalore\nPrice: ${property.price}\n\nCould you share more details and arrange a visit? Thank you.`;
+  return `Hi, I found your property on RohanReality and I'm interested.\n\nProperty: ${property.title}\nLocation: ${property.locality}, Mangalore\nPrice: ${property.price}\n\nCould you share more details and arrange a visit? Thank you.`;
 }
