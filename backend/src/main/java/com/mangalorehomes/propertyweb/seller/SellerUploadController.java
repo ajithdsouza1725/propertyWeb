@@ -1,7 +1,6 @@
 package com.mangalorehomes.propertyweb.seller;
 
 import com.mangalorehomes.propertyweb.security.UserRole;
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -44,8 +43,8 @@ public class SellerUploadController {
       String filename = name + "." + ext;
       Path target = uploadsDir.resolve(filename).normalize();
       if (!target.startsWith(uploadsDir.normalize())) throw new UploadRejected("Upload failed.");
-      File out = target.toFile();
-      file.transferTo(out);
+      // Downscale big phone photos and strip EXIF (GPS) before storing.
+      Files.write(target, ImageShrinker.shrink(file.getBytes(), ext));
       // Returned URL is relative to backend.
       return java.util.Map.of("url", "/uploads/" + filename);
     } catch (UploadRejected e) {
