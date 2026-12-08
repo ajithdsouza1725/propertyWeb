@@ -320,3 +320,24 @@ Admin login: `admin@mangalorehomes.local`. Change the email and password before 
 - Fixed: photo uploads through the website failed (the relay dropped the upload format); every seller upload now works.
 - Fixed: occasional "hydration" console warning from the scroll animations.
 - Tests: 61/61 core, 27/28 feature (email is off until MAIL_ENABLED is set), 20/20 round 2, 20/20 browser click-through.
+
+## 4h. Launch hardening and growth features (8 Dec 2026)
+
+Still pending (need accounts): **SMS/WhatsApp OTP** and **email** (`MAIL_ENABLED`).
+
+| Feature | How to use it |
+|---|---|
+| Tests in the repo | `ADMIN_PASSWORD=… ./tests/e2e/run-all.sh`: 6 suites, about 250 checks, and it removes its own test data afterwards |
+| Nightly backup | `scripts/backup.sh` saves the database and photos to `~/RohanReality-backups` and keeps 14 days. To schedule it at 2 AM: `cp scripts/com.rohanreality.backup.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rohanreality.backup.plist` |
+| Go-live checklist | Load the production settings, then run `scripts/go-live-check.sh`. It prints PASS/FAIL for every launch requirement. |
+| Remove demo accounts | `scripts/remove-demo-accounts.sql`. Their listings move to the admin account. |
+| Photo shrinking | Uploads are cut to 2000 px, rotated upright, and stripped of EXIF/GPS. Nothing to set up. |
+| Map background | `NEXT_PUBLIC_MAP_TILE_URL` (e.g. MapTiler with a key). If a network blocks tiles, the map now says so instead of showing grey. |
+| Price-drop alerts | Automatic, every 15 minutes. People who saved a listing get an in-app and push alert when its live price drops (email too once mail is on). |
+| Paid featured listings | Admin → property → Edit → Featured for 7/15/30/90 days. The badge ends on its own and the owner is told. Payment collection is still manual. |
+| CRM (Leadrat) | `LEAD_WEBHOOK_URL`, plus optional `LEAD_WEBHOOK_HEADER="API-Key: …"` and `LEAD_WEBHOOK_SECRET`. Every enquiry and contact message is POSTed as JSON, with 3 tries. |
+| Error monitoring | Admin → System → Site errors shows browser crashes and server 500s, with repeats grouped and counted. |
+| Area × type SEO pages | `/locality/kadri/apartment` and similar. These are linked from each area page and listed in the sitemap; pages with no listings are not indexed. |
+
+Fixed along the way: the listing-expiry job never notified owners, because it read the owner id from a lazy proxy.
+Not done: a Kannada version. It needs a native translator for real-estate and legal wording, and a machine translation would look worse than English only.
