@@ -18,10 +18,8 @@ export function CmsLegalEditor({ section, title, description }: { section: strin
 
   useEffect(() => {
     let mounted = true;
-    if (!apiOk) {
-      setLoading(false);
-      return;
-    }
+    // Signed out: nothing to load (the editor is disabled via !apiOk anyway).
+    if (!apiOk) return;
     apiFetch<Record<string, unknown>>(`/api/admin/cms/${section}`, { token: token ?? undefined })
       .then((m) => {
         if (!mounted) return;

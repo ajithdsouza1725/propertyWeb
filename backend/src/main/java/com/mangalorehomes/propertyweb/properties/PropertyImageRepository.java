@@ -8,6 +8,8 @@ public interface PropertyImageRepository extends JpaRepository<PropertyImageEnti
 
   long countByPropertyId(Long propertyId);
 
+  long countByImageUrl(String imageUrl);
+
   void deleteAllByPropertyId(Long propertyId);
 }
 

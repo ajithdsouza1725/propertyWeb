@@ -28,22 +28,19 @@ const TABS = [
     key: "buy",
     label: "Buy",
     icon: Home,
-    activeClass: "bg-primary text-white shadow-md shadow-primary/30",
-    description: "Homes & Apartments",
+    description: "Residences",
   },
   {
     key: "rent",
     label: "Rent",
     icon: Key,
-    activeClass: "bg-emerald-600 text-white shadow-md shadow-emerald-600/30",
-    description: "Rental Properties",
+    description: "Leases",
   },
   {
     key: "plots",
     label: "Plots",
     icon: LandPlot,
-    activeClass: "bg-amber-600 text-white shadow-md shadow-amber-600/30",
-    description: "Land & Sites",
+    description: "Land",
   },
 ] as const;
 
@@ -94,58 +91,54 @@ export function HeroSearch() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl rounded-2xl bg-white p-2 shadow-modal">
-      {/* Category tabs — Buy | Rent | Plots */}
-      <div className="rounded-xl bg-surface p-1">
-        <div className="flex gap-1">
-          {TABS.map((t) => {
-            const Icon = t.icon;
-            const isActive = activeTab === t.key;
-            return (
-              <button
-                key={t.key}
-                onClick={() => setActiveTab(t.key)}
-                className={`flex flex-1 flex-col items-center gap-0.5 rounded-xl py-2.5 transition-all duration-200 ${
-                  isActive
-                    ? t.activeClass
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+    <div className="mx-auto max-w-3xl border border-white/25 bg-ivory/95 text-left text-ink shadow-[0_40px_80px_-40px_rgba(0,0,0,0.6)] backdrop-blur-md">
+      {/* Tabs: Buy | Rent | Plots */}
+      <div role="tablist" className="flex items-end gap-8 border-b border-border px-6 pt-4">
+        {TABS.map((t) => {
+          const isActive = activeTab === t.key;
+          return (
+            <button
+              key={t.key}
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveTab(t.key)}
+              className={`relative pb-3 text-[11px] font-semibold uppercase tracking-[0.26em] transition-colors ${
+                isActive ? "text-ink" : "text-muted-foreground hover:text-ink"
+              }`}
+            >
+              {t.label}
+              <span className="ml-2 hidden font-display text-sm normal-case italic tracking-normal text-muted-foreground sm:inline">
+                {t.description}
+              </span>
+              <span
+                className={`absolute inset-x-0 -bottom-px h-px bg-gold transition-transform duration-500 origin-left ${
+                  isActive ? "scale-x-100" : "scale-x-0"
                 }`}
-              >
-                <Icon className="size-4" />
-                <span className="text-sm font-semibold">{t.label}</span>
-                <span
-                  className={`text-[10px] leading-none ${
-                    isActive ? "text-white/70" : "text-muted-foreground/60"
-                  }`}
-                >
-                  {t.description}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+              />
+            </button>
+          );
+        })}
       </div>
 
-      {/* Search fields */}
-      <div className="mt-1 flex flex-col gap-2 p-1 sm:flex-row">
-        {/* Text input */}
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/60" />
+      {/* Fields */}
+      <div className="flex flex-col sm:flex-row sm:items-stretch">
+        <label className="relative flex flex-1 items-center gap-3 border-b border-border px-6 py-2 sm:border-b-0 sm:border-r">
+          <Search className="size-4 shrink-0 text-gold" strokeWidth={1.5} />
           <input
             type="text"
+            aria-label="Search"
             placeholder={PLACEHOLDERS[activeTab]}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-            className="h-11 w-full rounded-xl bg-input pl-10 pr-4 text-sm outline-none ring-0 transition placeholder:text-muted-foreground/60 focus:bg-input/80"
+            className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/70"
           />
-        </div>
+        </label>
 
-        {/* Locality select */}
-        <div className="relative w-full sm:w-44">
-          <MapPin className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground/60" />
+        <div className="relative flex items-center border-b border-border px-4 sm:w-56 sm:border-b-0">
+          <MapPin className="pointer-events-none absolute left-6 top-1/2 z-10 size-4 -translate-y-1/2 text-gold" strokeWidth={1.5} />
           <Select value={locality} onValueChange={setLocality}>
-            <SelectTrigger className="h-11 rounded-xl border-0 bg-input pl-8 text-sm focus:ring-0">
+            <SelectTrigger className="h-12! w-full rounded-none border-0 bg-transparent pl-9 text-sm shadow-none focus:ring-0 focus-visible:ring-0">
               <SelectValue placeholder="Any locality" />
             </SelectTrigger>
             <SelectContent>
@@ -164,7 +157,7 @@ export function HeroSearch() {
               {otherLocalities.length > 0 ? (
                 <SelectGroup>
                   {featuredLocalities.length > 0 ? (
-                    <SelectLabel className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <SelectLabel className="text-[10px] font-semibold uppercase tracking-[0.26em] text-muted-foreground">
                       More areas
                     </SelectLabel>
                   ) : null}
@@ -179,13 +172,9 @@ export function HeroSearch() {
           </Select>
         </div>
 
-        {/* Search button */}
-        <button
-          onClick={handleSearch}
-          className="flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-white shadow-button transition-all hover:brightness-110"
-        >
+        <button onClick={handleSearch} className="btn-lux h-auto! min-h-16 sm:px-10!">
           Search
-          <ArrowRight className="size-4" />
+          <ArrowRight className="size-4" strokeWidth={1.5} />
         </button>
       </div>
     </div>

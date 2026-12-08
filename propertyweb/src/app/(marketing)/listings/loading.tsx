@@ -1,28 +1,28 @@
-import { Card, CardContent } from "@/components/ui/card";
-
 export default function ListingsLoading() {
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10">
-      <div className="h-5 w-48 animate-pulse rounded-md bg-muted" />
-      <div className="mt-6 h-9 w-64 animate-pulse rounded-md bg-muted" />
-      <div className="mt-8 grid gap-6 lg:grid-cols-12">
-        <aside className="lg:col-span-4">
-          <Card className="border-muted/60">
-            <CardContent className="h-80 animate-pulse bg-muted/40 p-6" />
-          </Card>
+    <div className="bg-background" aria-busy="true" aria-label="Loading listings">
+      <div className="-mt-24 bg-ink pt-24">
+        <div className="mx-auto max-w-7xl px-6 pb-20 pt-16 lg:px-10 lg:pb-28 lg:pt-24">
+          <div className="h-2.5 w-40 animate-pulse bg-ivory/10" />
+          <div className="mt-8 h-14 w-[min(32rem,80%)] animate-pulse bg-ivory/10" />
+          <div className="mt-6 h-2.5 w-56 animate-pulse bg-gold/25" />
+        </div>
+      </div>
+      <div className="mx-auto grid max-w-7xl gap-12 px-6 py-16 lg:grid-cols-12 lg:px-10">
+        <aside className="hidden space-y-6 lg:col-span-3 lg:block">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="h-10 bg-muted/70" />
+          ))}
         </aside>
-        <section className="lg:col-span-8">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <Card key={i} className="overflow-hidden border-muted/60">
-                <div className="aspect-16/10 animate-pulse bg-muted/50" />
-                <CardContent className="space-y-3 p-4">
-                  <div className="h-4 w-[75%] animate-pulse rounded bg-muted" />
-                  <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+        <section className="grid gap-x-8 gap-y-14 sm:grid-cols-2 lg:col-span-9 xl:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i}>
+              <div className="skeleton aspect-[4/3]" />
+              <div className="mt-5 h-2.5 w-24 bg-muted" />
+              <div className="mt-3 h-6 w-[80%] bg-muted" />
+              <div className="mt-5 h-px bg-border" />
+            </div>
+          ))}
         </section>
       </div>
     </div>

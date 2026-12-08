@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { formatCompactINR } from "@/lib/format";
 import { mediaAbsoluteUrl } from "@/lib/api";
-import { propertyTypeBadgeClass } from "@/lib/property-type-style";
 import { CompareButton } from "@/components/property/compare-button";
-import { cn } from "@/lib/utils";
-import { MapPin, BedDouble, Bath, Maximize2, Star, ShieldCheck, Home } from "lucide-react";
+import { FadeImage } from "@/components/property/fade-image";
+import { availabilityLabel } from "@/lib/listing-media";
+import { Home, ShieldCheck } from "lucide-react";
 
 export type PublicPropertySummary = {
   id: number;
@@ -24,143 +24,133 @@ export type PublicPropertySummary = {
   /** True when listing locality is marked featured in catalog (popular area). */
   localityFeatured?: boolean;
   thumbUrl?: string | null;
+  /** Who posted it: owner, agent or admin (listed by us). */
+  postedBy?: string | null;
+  createdAt?: string | null;
+  possessionStatus?: string | null;
+  /** Listed in the last 7 days (computed by the API). */
+  isNew?: boolean;
+  /** Public reference, e.g. RR-2026-0042. */
+  listingCode?: string | null;
+  /** Rent listings: yyyy-MM-dd the home is free from. */
+  availableFrom?: string | null;
+};
+
+const postedByLabel: Record<string, string> = {
+  owner: "Owner",
+  agent: "Agent",
+  admin: "RohanReality",
 };
 
 const purposeLabel: Record<string, string> = {
-  buy: "Buy",
-  sell: "Sell",
-  rent: "Rent",
-};
-
-const purposeBadgeClass: Record<string, string> = {
-  buy: "bg-primary text-white",
-  rent: "bg-emerald-600 text-white",
-  sell: "bg-amber-600 text-white",
+  buy: "For Sale",
+  sell: "For Sale",
+  rent: "To Let",
 };
 
 export function PublicPropertyCard({ property }: { property: PublicPropertySummary }) {
   const purpose = String(property.purpose ?? "").toLowerCase();
   const isRent = purpose === "rent";
   const thumbSrc = property.thumbUrl ? mediaAbsoluteUrl(property.thumbUrl) : null;
-  const label = purposeLabel[purpose] ?? "Buy";
-
-  const showFeatured = property.isFeatured;
-  const showVerified = property.isVerified && !showFeatured;
+  const label = purposeLabel[purpose] ?? "For Sale";
+  const tag = property.isFeatured ? "Featured" : null;
+  const availability = isRent ? availabilityLabel(property.availableFrom) : null;
+  const chips = [
+    property.isNew ? "New" : null,
+    property.possessionStatus === "under-construction" ? "Under construction" : null,
+    property.postedBy ? postedByLabel[property.postedBy.toLowerCase()] ?? null : null,
+  ].filter(Boolean) as string[];
+  const specs = [
+    property.bedrooms != null ? `${property.bedrooms} Bed` : null,
+    property.bathrooms != null ? `${property.bathrooms} Bath` : null,
+    property.areaSqft != null ? `${property.areaSqft.toLocaleString("en-IN")} sq ft` : null,
+  ].filter(Boolean);
 
   return (
     <Link
       href={`/property/${property.slug}`}
-      className="group block focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+      className="group block focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold"
       aria-label={`${property.title} — ${formatCompactINR(Number(property.price ?? 0))}${isRent ? " per month" : ""}`}
     >
-      <article className="card-hover rounded-2xl border bg-card shadow-card">
-        {/* Image section */}
-        <div className="relative aspect-4/3 overflow-hidden rounded-t-2xl">
+      <article>
+        <div className="frame-gold relative aspect-[4/3] overflow-hidden bg-muted">
           {thumbSrc ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <FadeImage
               src={thumbSrc}
               alt={property.title}
               loading="lazy"
-              className="h-full w-full object-cover transition-transform duration-600 ease-out group-hover:scale-[1.03]"
+              decoding="async"
+              wrapperClassName="h-full w-full"
+              className="h-full w-full object-cover duration-[1200ms] group-hover:scale-[1.04]"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-muted">
-              <Home className="size-10 text-muted-foreground/40" strokeWidth={1.25} />
+            <div className="flex h-full w-full items-center justify-center bg-surface">
+              <Home className="size-9 text-gold/60" strokeWidth={1} />
             </div>
           )}
-
-          {/* Bottom scrim */}
-          <div
-            aria-hidden
-            className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/55 to-transparent"
-          />
-
-          {/* Top-left: Purpose badge */}
-          <span
-            className={cn(
-              "absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider",
-              purposeBadgeClass[purpose] ?? "bg-primary text-white",
-            )}
-          >
-            {label}
+          <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-ink/35 via-transparent to-transparent" />
+          {tag && (
+            <span className="absolute left-0 top-5 bg-ivory px-3 py-1.5 text-[9.5px] font-semibold uppercase tracking-[0.28em] text-primary">
+              {tag}
+            </span>
+          )}
+          {property.isVerified && (
+            <span
+              className={`absolute left-0 ${tag ? "top-[3.1rem]" : "top-5"} inline-flex items-center gap-1 bg-ink/85 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.24em] text-gold backdrop-blur-sm`}
+              title="Documents checked by RohanReality"
+            >
+              <ShieldCheck className="size-3" strokeWidth={1.75} aria-hidden /> Verified
+            </span>
+          )}
+          {chips.length > 0 && (
+            <span className="absolute bottom-3 left-3 flex flex-wrap gap-1.5">
+              {chips.map((c) => (
+                <span
+                  key={c}
+                  className={`px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.2em] ${
+                    c === "New" ? "bg-gold text-ink" : "bg-ink/80 text-ivory backdrop-blur-sm"
+                  }`}
+                >
+                  {c === "Owner" || c === "Agent" ? `By ${c.toLowerCase()}` : c === "RohanReality" ? "By RohanReality" : c}
+                </span>
+              ))}
+            </span>
+          )}
+          <span className="absolute right-3 top-3 opacity-0 transition-opacity group-hover:opacity-100">
+            <CompareButton propertyId={property.id} />
           </span>
-
-          {/* Top-right: ONE badge only — Featured > Verified */}
-          {showFeatured && (
-            <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-accent-foreground">
-              <Star className="size-3 fill-current" />
-              Featured
-            </span>
-          )}
-          {showVerified && (
-            <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-              <ShieldCheck className="size-3" />
-              Verified
-            </span>
-          )}
-
-          {/* Price overlay on scrim */}
-          <div className="absolute bottom-4 left-4">
-            <div className="flex items-baseline gap-1">
-              <span className="text-xl font-black tabular-nums text-white">
-                {formatCompactINR(Number(property.price ?? 0))}
-              </span>
-              {isRent && <span className="text-xs text-white/80">/mo</span>}
-            </div>
-            {property.locality && (
-              <div className="mt-0.5 flex items-center gap-1 text-[11px] text-white/75">
-                <MapPin className="size-3" />
-                <span className="line-clamp-1">{property.locality}</span>
-              </div>
-            )}
-          </div>
         </div>
 
-        {/* Card body */}
-        <div className="p-4">
-          <h3 className="line-clamp-2 min-h-[2.5em] text-[15px] font-semibold leading-snug transition-colors group-hover:text-primary">
+        <div className="pt-5">
+          <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.28em] text-primary">
+            <span>{label}</span>
+            {property.locality && (
+              <>
+                <span className="h-px w-4 bg-gold" />
+                <span className="line-clamp-1 text-muted-foreground">{property.locality}</span>
+              </>
+            )}
+          </div>
+          {(availability || property.listingCode) && (
+            <div className="mt-1.5 flex items-center justify-between gap-3 text-[10px] tracking-[0.12em] text-muted-foreground">
+              <span className={availability === "Available now" ? "text-primary" : undefined}>{availability ?? ""}</span>
+              {property.listingCode && <span className="font-mono text-[9.5px] tracking-[0.08em] opacity-70">{property.listingCode}</span>}
+            </div>
+          )}
+          <h3 className="mt-2 line-clamp-2 min-h-[2.3em] font-display text-[1.45rem] font-normal leading-[1.15] text-foreground transition-colors group-hover:text-primary">
             {property.title}
           </h3>
-
-          {/* Specs row */}
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 pt-3 text-xs text-muted-foreground">
-            {property.bedrooms != null && (
-              <Spec icon={<BedDouble className="size-3.5" />} value={`${property.bedrooms} Bed`} />
-            )}
-            {property.bathrooms != null && (
-              <Spec icon={<Bath className="size-3.5" />} value={`${property.bathrooms} Bath`} />
-            )}
-            {property.areaSqft != null && (
-              <Spec
-                icon={<Maximize2 className="size-3.5" />}
-                value={`${property.areaSqft.toLocaleString("en-IN")} sqft`}
-              />
-            )}
-            {/* Footer */}
-            <span className="ml-auto flex items-center gap-1.5">
-              <CompareButton propertyId={property.id} />
-              <span
-                className={cn(
-                  "rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                  propertyTypeBadgeClass(property.propertyTypeSlug),
-                )}
-              >
-                {property.propertyType}
-              </span>
+          <div className="mt-4 flex items-end justify-between gap-3 border-t border-border pt-3">
+            <span className="text-[11px] tracking-[0.08em] text-muted-foreground">
+              {specs.length ? specs.join("  ·  ") : property.propertyType}
+            </span>
+            <span className="shrink-0 font-display text-[1.35rem] leading-none text-foreground">
+              {formatCompactINR(Number(property.price ?? 0))}
+              {isRent && <span className="ml-0.5 font-sans text-[10px] tracking-wider text-muted-foreground">/MO</span>}
             </span>
           </div>
         </div>
       </article>
     </Link>
-  );
-}
-
-function Spec({ icon, value }: { icon: React.ReactNode; value: string }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className="text-muted-foreground/70">{icon}</span>
-      {value}
-    </span>
   );
 }

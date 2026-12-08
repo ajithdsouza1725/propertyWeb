@@ -38,13 +38,16 @@ public class EnquiryController {
   private final UserRepository users;
   private final MailNotificationService mail;
   private final InAppNotificationService inApp;
+  private final com.mangalorehomes.propertyweb.sales.LeadService leadService;
 
   public EnquiryController(
       EnquiryRepository enquiries,
       PropertyRepository properties,
       UserRepository users,
       MailNotificationService mail,
-      InAppNotificationService inApp) {
+      InAppNotificationService inApp,
+      com.mangalorehomes.propertyweb.sales.LeadService leadService) {
+    this.leadService = leadService;
     this.enquiries = enquiries;
     this.properties = properties;
     this.users = users;
@@ -72,6 +75,9 @@ public class EnquiryController {
     });
     if (rec[0] > ENQ_MAX) {
       throw new IllegalArgumentException("Too many enquiries. Please wait a few minutes.");
+    }
+    if (req.website() != null && !req.website().isBlank()) {
+      return java.util.Map.of("id", 0, "status", "NEW"); // honeypot hit: drop silently
     }
     var property =
         req.propertyId() != null
@@ -107,6 +113,21 @@ public class EnquiryController {
     e.message = req.message();
     e.status = EnquiryStatus.NEW;
     e.source = normalizeSource(req.source());
+    if (req.visitDate() != null && !req.visitDate().isBlank()) {
+      java.time.LocalDate d;
+      try {
+        d = java.time.LocalDate.parse(req.visitDate());
+      } catch (java.time.format.DateTimeParseException ex) {
+        throw new IllegalArgumentException("Invalid visit date.");
+      }
+      var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+      if (d.isBefore(today) || d.isAfter(today.plusDays(60))) {
+        throw new IllegalArgumentException("Pick a visit date within the next 60 days.");
+      }
+      e.visitDate = d;
+      e.visitSlot = req.visitSlot() == null || req.visitSlot().isBlank() ? null : req.visitSlot();
+      e.source = "site-visit";
+    }
     e.createdAt = Instant.now();
     e.updatedAt = Instant.now();
     e = enquiries.save(e);
@@ -169,7 +190,8 @@ public class EnquiryController {
     } else {
       var seller =
           users.findById(req.sellerId()).orElseThrow(() -> new IllegalArgumentException("Seller not found"));
-      if (seller.role == null || seller.role == UserRole.buyer || seller.role == UserRole.admin) {
+      if (seller.role == null || seller.role == UserRole.buyer || seller.role == UserRole.admin
+          || seller.role == UserRole.sales) {
         throw new IllegalArgumentException("Invalid seller");
       }
       e.assignedSeller = seller;
@@ -235,6 +257,15 @@ public class EnquiryController {
                         put("message", e.message);
                         put("assignedSellerId", e.assignedSeller == null ? null : e.assignedSeller.id);
                         put("assignedAt", e.assignedAt);
+                        put("stage", e.stage);
+                        put("adminNotes", e.adminNotes);
+                        put("followUpOn", e.followUpOn);
+                        put("dealValue", e.dealValue);
+                        put("visitDate", e.visitDate);
+                        put("visitSlot", e.visitSlot);
+                        put("assignedSalesId", e.assignedSales == null ? null : e.assignedSales.id);
+                        put("assignedSalesName", e.assignedSales == null ? null : e.assignedSales.fullName);
+                        put("firstContactedAt", e.firstContactedAt);
                       }
                     })
             .toList();
@@ -261,13 +292,14 @@ public class EnquiryController {
     var sorted = Sort.by(Sort.Direction.DESC, "createdAt");
     var writer = response.getWriter();
     writer.println(
-        "id,status,source,propertyId,propertyTitle,buyerName,buyerEmail,buyerPhone,message,assignedSellerId,assignedAt,createdAt");
+        "id,status,stage,source,propertyId,propertyTitle,buyerName,buyerEmail,buyerPhone,message,assignedSellerId,assignedAt,visitDate,visitSlot,followUpOn,dealValue,adminNotes,createdAt");
     for (var e : enquiries.findAll(spec, sorted)) {
       writer.println(
           String.join(
               ",",
               csvField(e.id),
               csvField(e.status == null ? "" : e.status.name()),
+              csvField(e.stage),
               csvField(e.source),
               csvField(e.property == null ? "" : e.property.id),
               csvField(e.property == null ? "" : e.property.title),
@@ -277,6 +309,11 @@ public class EnquiryController {
               csvField(e.message),
               csvField(e.assignedSeller == null ? "" : e.assignedSeller.id),
               csvField(e.assignedAt == null ? "" : e.assignedAt.toString()),
+              csvField(e.visitDate),
+              csvField(e.visitSlot),
+              csvField(e.followUpOn),
+              csvField(e.dealValue),
+              csvField(e.adminNotes),
               csvField(e.createdAt == null ? "" : e.createdAt.toString())));
     }
     writer.flush();
@@ -285,6 +322,9 @@ public class EnquiryController {
   private static String csvField(Object v) {
     if (v == null) return "";
     var s = String.valueOf(v);
+    // Excel/Sheets run cells starting with = + - @ as formulas; a buyer could submit
+    // =HYPERLINK(...) as their name. Prefix with ' so it is shown as text.
+    if (!s.isEmpty() && "=+-@\t\r".indexOf(s.charAt(0)) >= 0) s = "'" + s;
     if (s.contains(",") || s.contains("\"") || s.contains("\r") || s.contains("\n")) {
       return "\"" + s.replace("\"", "\"\"") + "\"";
     }
@@ -292,6 +332,56 @@ public class EnquiryController {
   }
 
   public record UpdateStatusRequest(@NotBlank String status) {}
+
+  static final java.util.List<String> STAGES =
+      java.util.List.of("NEW", "CONTACTED", "VISIT_SCHEDULED", "NEGOTIATION", "WON", "LOST");
+
+  public record UpdatePipelineRequest(
+      @NotBlank String stage,
+      @jakarta.validation.constraints.Size(max = 4000) String adminNotes,
+      String followUpOn,
+      @jakarta.validation.constraints.PositiveOrZero java.math.BigDecimal dealValue) {}
+
+  /** Admin CRM: move a lead through the sales pipeline, keep notes and a follow-up date. */
+  @PreAuthorize("hasRole('ADMIN')")
+  @PostMapping("/api/admin/enquiries/{id}/pipeline")
+  public Object updatePipeline(
+      @AuthenticationPrincipal SecurityUser principal,
+      @PathVariable Long id,
+      @Valid @RequestBody UpdatePipelineRequest req) {
+    var e = enquiries.findById(id).orElseThrow(() -> new IllegalArgumentException("Not found"));
+    leadService.applyPipeline(
+        e,
+        principal.id(),
+        new com.mangalorehomes.propertyweb.sales.LeadService.PipelineChange(
+            req.stage(), req.adminNotes(), true, req.followUpOn(), req.dealValue(), null, null, false));
+    enquiries.save(e);
+    var result = new java.util.LinkedHashMap<String, Object>();
+    result.put("id", e.id);
+    result.put("stage", e.stage);
+    result.put("status", e.status.name());
+    result.put("followUpOn", e.followUpOn);
+    result.put("dealValue", e.dealValue);
+    result.put("adminNotes", e.adminNotes);
+    result.put("firstContactedAt", e.firstContactedAt);
+    return result;
+  }
+
+  /** Pipeline counts, won revenue and follow-ups due today or overdue. */
+  @PreAuthorize("hasRole('ADMIN')")
+  @GetMapping("/api/admin/enquiries/pipeline-summary")
+  public Object pipelineSummary() {
+    var counts = new java.util.LinkedHashMap<String, Long>();
+    STAGES.forEach(st -> counts.put(st, 0L));
+    for (Object[] row : enquiries.countByStage()) counts.put((String) row[0], (Long) row[1]);
+    var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+    var result = new java.util.LinkedHashMap<String, Object>();
+    result.put("stages", counts);
+    result.put("wonValue", enquiries.sumWonDealValue());
+    result.put("followUpsDue", enquiries.countFollowUpsDue(today));
+    result.put("upcomingVisits", enquiries.countUpcomingVisits(today));
+    return result;
+  }
 
   @PreAuthorize("hasRole('ADMIN')")
   @PostMapping("/api/admin/enquiries/{id}/status")
@@ -323,7 +413,7 @@ public class EnquiryController {
     return result;
   }
 
-  private static final Set<String> ALLOWED_SOURCES = Set.of("website", "whatsapp", "call");
+  private static final Set<String> ALLOWED_SOURCES = Set.of("website", "whatsapp", "call", "site-visit");
 
   private static String normalizeSource(String source) {
     if (source == null || source.isBlank()) return "website";
@@ -332,8 +422,6 @@ public class EnquiryController {
   }
 
   private static String clientIp(HttpServletRequest req) {
-    String xff = req.getHeader("X-Forwarded-For");
-    if (xff != null && !xff.isBlank()) return xff.split(",")[0].trim();
-    return req.getRemoteAddr();
+    return com.mangalorehomes.propertyweb.api.RateLimiter.clientIp(req);
   }
 }

@@ -23,11 +23,70 @@ public class MailNotificationService {
   @Value("${app.mail.from:noreply@mangalorehomes.local}")
   private String from;
 
+  @Value("${app.mail.frontend-base-url:http://localhost:3000}")
+  private String frontendBaseUrl;
+
+  @Value("${app.production:false}")
+  private boolean production;
+
   @Value("${app.mail.admin-alert:}")
   private String adminAlertTo;
 
+  @Value("${spring.mail.host:}")
+  private String smtpHost;
+
+  @Value("${spring.mail.username:}")
+  private String smtpUser;
+
   public MailNotificationService(ObjectProvider<JavaMailSender> mailSenderProvider) {
     this.mailSenderProvider = mailSenderProvider;
+  }
+
+  /** Mail switched on (MAIL_ENABLED=true). */
+  public boolean isEnabled() {
+    return enabled;
+  }
+
+  /** For the admin settings page; never includes the password. */
+  public java.util.Map<String, Object> status() {
+    var m = new java.util.LinkedHashMap<String, Object>();
+    m.put("enabled", enabled);
+    m.put("host", smtpHost == null ? "" : smtpHost);
+    m.put("hasLogin", smtpUser != null && !smtpUser.isBlank());
+    m.put("from", from);
+    return m;
+  }
+
+  /**
+   * Sends a test message right away. Unlike the other senders this one reports problems:
+   * it throws IllegalStateException with a message an admin can act on.
+   */
+  public void sendTest(String to) {
+    if (!enabled) {
+      throw new IllegalStateException(
+          "Email is turned off. Set MAIL_ENABLED=true plus MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD and MAIL_FROM on the API server, then restart it.");
+    }
+    var mailSender = mailSenderProvider.getIfAvailable();
+    if (mailSender == null) {
+      throw new IllegalStateException("Email is enabled but no SMTP server is configured (MAIL_HOST).");
+    }
+    var msg = new SimpleMailMessage();
+    msg.setFrom(from);
+    msg.setTo(to);
+    msg.setSubject("RohanReality test email");
+    msg.setText(
+        "This is a test message from the RohanReality admin panel.\n\n"
+            + "If you can read this, outgoing email is working.\n\n"
+            + frontendBaseUrl);
+    try {
+      mailSender.send(msg);
+    } catch (RuntimeException ex) {
+      log.warn("[mail test] sending to {} failed", to, ex);
+      Throwable root = ex;
+      while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+      String detail = root.getMessage() == null ? root.getClass().getSimpleName() : root.getMessage();
+      throw new IllegalStateException("Sending failed (SMTP error): " + detail);
+    }
   }
 
   public void notifyAdminNewEnquiry(long enquiryId, String propertyTitle, String buyerName) {
@@ -72,7 +131,7 @@ public class MailNotificationService {
     }
     var mailSender = mailSenderProvider.getIfAvailable();
     if (mailSender == null) return;
-    var frontendUrl = System.getProperty("app.mail.frontend-base-url", "http://localhost:3000");
+    var frontendUrl = frontendBaseUrl;
     var msg = new SimpleMailMessage();
     msg.setFrom(from);
     msg.setTo(sellerEmail);
@@ -138,8 +197,33 @@ public class MailNotificationService {
     }
   }
 
+  /** Plain text mail to one person; skipped quietly when mail is off or there is no address. */
+  public void sendPlain(String to, String subject, String text) {
+    if (!enabled || to == null || to.isBlank()) {
+      log.info("[mail skipped] '{}' to {}", subject, to == null || to.isBlank() ? "(no email)" : to);
+      return;
+    }
+    var mailSender = mailSenderProvider.getIfAvailable();
+    if (mailSender == null) {
+      log.warn("[mail skipped] JavaMailSender not configured (set spring.mail.*)");
+      return;
+    }
+    var msg = new SimpleMailMessage();
+    msg.setFrom(from);
+    msg.setTo(to);
+    msg.setSubject(subject);
+    msg.setText(text + "\n\n" + frontendBaseUrl);
+    try {
+      mailSender.send(msg);
+    } catch (RuntimeException ex) {
+      log.error("Failed to send '{}' to {}", subject, to, ex);
+    }
+  }
+
   /** Sends reset link when SMTP is enabled; otherwise logs the link (dev-friendly). */
   public void sendPasswordReset(String email, String resetLink, String fullName) {
+    // A reset link is a working account-takeover token: only print it in development.
+    if (production) resetLink = resetLink.replaceAll("token=[^&]+", "token=<hidden>");
     if (email == null || email.isBlank()) {
       log.warn(
           "[password reset] User has no email on file. Reset link (dev): {}",

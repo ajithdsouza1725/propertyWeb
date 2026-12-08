@@ -1,7 +1,10 @@
+import { GoogleAnalytics } from "@/components/analytics/google-analytics";
 import type { Metadata } from "next";
 import { AdSenseScript } from "@/components/ads/adsense-script";
 import { CookieConsentBanner } from "@/components/consent/cookie-consent-banner";
 import { GoogleConsentBootstrap } from "@/components/consent/google-consent-bootstrap";
+import { MetaPixel } from "@/components/consent/meta-pixel";
+import { OrganizationJsonLd } from "@/components/seo/organization-json-ld";
 import { CompareBar } from "@/components/property/compare-bar";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { SiteFooter } from "@/components/site/site-footer";
@@ -43,12 +46,17 @@ export default function MarketingLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="min-h-dvh bg-background text-foreground">
+    <div className="site-public min-h-dvh bg-background text-foreground">
       <GoogleConsentBootstrap />
+      {/* Public pages only (not admin/seller), and after the consent defaults above. */}
+      <GoogleAnalytics />
       <AdSenseScript />
+      {/* Meta Pixel: only with NEXT_PUBLIC_META_PIXEL_ID and after the visitor accepts cookies. */}
+      <MetaPixel />
+      <OrganizationJsonLd />
       <CookieConsentBanner />
       <SiteHeader />
-      <main className="flex-1 pb-16 lg:pb-0">{children}</main>
+      <main id="main" tabIndex={-1} className="flex-1 pb-16 outline-none lg:pb-0">{children}</main>
       <CompareBar />
       <MobileNav />
       <SiteFooter />

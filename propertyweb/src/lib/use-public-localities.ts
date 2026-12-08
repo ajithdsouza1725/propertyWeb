@@ -15,7 +15,6 @@ export function usePublicLocalities() {
 
   useEffect(() => {
     let mounted = true;
-    setLoading(true);
     fetchPublicLocalities()
       .then((r) => {
         if (!mounted) return;

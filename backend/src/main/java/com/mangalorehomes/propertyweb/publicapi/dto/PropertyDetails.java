@@ -34,4 +34,14 @@ public record PropertyDetails(
     List<String> imageUrls,
     List<String> amenities,
     long viewsCount,
-    boolean saved) {}
+    boolean saved,
+    String listingCode,
+    java.time.LocalDate availableFrom,
+    String videoUrl,
+    List<String> floorPlanUrls,
+    /** Set only when verified. */
+    java.time.Instant verifiedAt,
+    /** Always the brand ("RohanReality") publicly; staff names are not exposed. */
+    String verifiedByName,
+    /** Keys of the documents that were checked (title_deed, khata, ...). Notes are never public. */
+    List<String> verificationDocs) {}

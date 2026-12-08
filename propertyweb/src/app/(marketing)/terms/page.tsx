@@ -1,5 +1,13 @@
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
+import type { Metadata } from "next";
+import { PageIntro } from "@/components/site/page-intro";
 import { apiFetch } from "@/lib/api";
+
+export const metadata: Metadata = {
+  title: "Terms of Use",
+  description: "The rules for buyers, owners and agents using RohanReality.",
+  alternates: { canonical: "/terms" },
+};
+
 
 const PLACEHOLDER_RE = /starter terms|sign in as admin|not configured yet/i;
 
@@ -12,28 +20,25 @@ async function getTermsBody(): Promise<string> {
   } catch {
     // ignore
   }
-  return "Our terms of use are being finalized. Please check back soon or contact us at support@mangalorehomes.in for any questions.";
+  return "Our terms of use are being finalized. Please check back soon or reach us through the Contact page.";
 }
 
 export default async function TermsPage() {
   const content = await getTermsBody();
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10">
-      <Breadcrumb>
-        <BreadcrumbList>
-          <BreadcrumbItem>
-            <BreadcrumbLink href="/">Home</BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem>
-            <BreadcrumbPage>Terms</BreadcrumbPage>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
-
-      <h1 className="mt-6 text-3xl font-semibold tracking-tight">Terms &amp; Conditions</h1>
-      <div className="prose prose-zinc mt-4 max-w-none whitespace-pre-wrap dark:prose-invert">{content}</div>
+    <div className="bg-background">
+      <PageIntro
+        eyebrow="Legal"
+        title="Terms"
+        accent="of use"
+        breadcrumb={[{ label: "Home", href: "/" }, { label: "Terms" }]}
+      />
+      <article className="mx-auto max-w-3xl px-6 py-16 lg:py-24">
+        <div className="whitespace-pre-wrap text-[15px] leading-8 text-foreground/85">
+          {content}
+        </div>
+      </article>
     </div>
   );
 }

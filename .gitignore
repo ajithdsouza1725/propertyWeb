@@ -30,3 +30,13 @@ uploads/
 
 # === Jetro ===
 .jetro/
+
+# === Local AI/editor tool config (machine-specific) ===
+.agents/
+.cursor/
+.mcp.json
+.windsurfrules
+AGENT.md
+CLAUDE.md
+.github/copilot-instructions.md
+propertyweb/tsconfig.tsbuildinfo

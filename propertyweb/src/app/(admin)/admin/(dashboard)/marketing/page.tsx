@@ -14,47 +14,90 @@ import { apiFetch } from "@/lib/api";
 import { adminDashboardApiEnabled } from "@/lib/admin-dev";
 import { useAccessToken } from "@/lib/use-access-token";
 
+type Banner = {
+  id?: number;
+  title?: string | null;
+  subtitle?: string | null;
+  imageUrl?: string | null;
+  buttonText?: string | null;
+  buttonLink?: string | null;
+  pageType?: string | null;
+  active?: boolean;
+};
+
+type Testimonial = {
+  id?: number;
+  name?: string | null;
+  designation?: string | null;
+  comment?: string | null;
+  imageUrl?: string | null;
+  sortOrder?: number | null;
+  active?: boolean;
+};
+
+type SeoPageRow = {
+  pageKey?: string;
+  pageTitle?: string | null;
+  metaTitle?: string | null;
+  metaDescription?: string | null;
+  ogImage?: string | null;
+};
+
+type MarketingContent = { banners: Banner[]; testimonials: Testimonial[]; seoRows: SeoPageRow[] };
+
+/** Banners, testimonials and SEO rows. Never throws: failures come back empty. */
+async function fetchMarketingContent(token: string | null): Promise<MarketingContent> {
+  try {
+    const [banners, testimonials, seoRows] = await Promise.all([
+      apiFetch<Banner[]>("/api/admin/banners", { token: token ?? undefined }),
+      apiFetch<Testimonial[]>("/api/admin/testimonials", { token: token ?? undefined }),
+      apiFetch<SeoPageRow[]>("/api/admin/seo-pages", { token: token ?? undefined }),
+    ]);
+    return { banners, testimonials, seoRows };
+  } catch {
+    return { banners: [], testimonials: [], seoRows: [] };
+  }
+}
+
 export default function AdminMarketingPage() {
   const token = useAccessToken();
   const apiOk = adminDashboardApiEnabled(token);
-  const [banners, setBanners] = useState<any[]>([]);
-  const [testimonials, setTestimonials] = useState<any[]>([]);
-  const [seoRows, setSeoRows] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [banners, setBanners] = useState<Banner[]>([]);
+  const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
+  const [seoRows, setSeoRows] = useState<SeoPageRow[]>([]);
+  // Loading = first load for this session not finished yet, or a manual reload is running.
+  const loadKey = String(token);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [reloading, setReloading] = useState(false);
+  const loading = loadedKey !== loadKey || reloading;
 
+  const applyContent = useCallback((c: MarketingContent) => {
+    setBanners(c.banners);
+    setTestimonials(c.testimonials);
+    setSeoRows(c.seoRows);
+  }, []);
+
+  /** Manual reload after a save. */
   const load = useCallback(async () => {
-    if (!apiOk) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const [b, t, s] = await Promise.all([
-        apiFetch<any[]>("/api/admin/banners", { token: token ?? undefined }),
-        apiFetch<any[]>("/api/admin/testimonials", { token: token ?? undefined }),
-        apiFetch<any[]>("/api/admin/seo-pages", { token: token ?? undefined }),
-      ]);
-      setBanners(b);
-      setTestimonials(t);
-      setSeoRows(s);
-    } catch {
-      setBanners([]);
-      setTestimonials([]);
-      setSeoRows([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [token, apiOk]);
+    if (!apiOk) return;
+    setReloading(true);
+    applyContent(await fetchMarketingContent(token));
+    setReloading(false);
+  }, [token, apiOk, applyContent]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!apiOk) return;
+    void fetchMarketingContent(token).then((c) => {
+      applyContent(c);
+      setLoadedKey(loadKey);
+    });
+  }, [token, apiOk, loadKey, applyContent]);
 
-  const [bannerForm, setBannerForm] = useState<any>({});
+  const [bannerForm, setBannerForm] = useState<Banner>({});
   const [bannerOpen, setBannerOpen] = useState(false);
-  const [testForm, setTestForm] = useState<any>({});
+  const [testForm, setTestForm] = useState<Testimonial>({});
   const [testOpen, setTestOpen] = useState(false);
-  const [seoForm, setSeoForm] = useState<any>({});
+  const [seoForm, setSeoForm] = useState<SeoPageRow>({});
   const [seoOpen, setSeoOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);

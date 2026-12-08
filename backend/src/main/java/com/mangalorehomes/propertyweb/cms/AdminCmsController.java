@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminCmsController {
   private static final java.util.Set<String> ALLOWED =
-      java.util.Set.of("homepage", "seo", "settings", "privacy", "terms");
+      java.util.Set.of("homepage", "seo", "settings", "privacy", "terms", "fees", "team");
 
   private final CmsSectionRepository cms;
 

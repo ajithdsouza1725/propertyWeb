@@ -12,25 +12,32 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { logout } from "@/lib/auth";
 import { useAuth } from "@/lib/use-access-token";
 import { cn } from "@/lib/utils";
+import { useSiteSettings } from "@/lib/use-site-settings";
+import { Wordmark } from "@/components/site/wordmark";
 import {
   ArrowRight,
+  ArrowUpRight,
   ChevronDown,
   Menu,
   LogOut,
   User,
   LayoutDashboard,
   Building2,
-  Sparkles,
   Home,
+  Map as MapIcon,
   MapPin,
   Phone,
-  Heart,
+  BookOpen,
 } from "lucide-react";
 
 /* ── Nav items ──────────────────────────────────────── */
 const navItems = [
+  { href: "/projects", label: "Projects", icon: Building2 },
   { href: "/listings", label: "Properties", icon: Home },
   { href: "/localities", label: "Localities", icon: MapPin },
+  { href: "/map", label: "Map", icon: MapIcon },
+  // Desktop shows Guides from xl up only, so the lg bar does not crowd; the mobile sheet always lists it.
+  { href: "/guides", label: "Guides", icon: BookOpen, desktopClass: "hidden xl:block" },
   { href: "/about", label: "About", icon: Building2 },
   { href: "/contact", label: "Contact", icon: Phone },
 ] as const;
@@ -40,64 +47,27 @@ const signInCards = [
   {
     href: "/login",
     icon: User,
-    iconBg: "bg-primary/10 text-primary",
+    iconBg: "border border-gold/40 text-primary",
     label: "Buyer",
     description: "Browse & enquire",
   },
   {
     href: "/seller/login",
     icon: Building2,
-    iconBg: "bg-accent/10 text-accent",
+    iconBg: "border border-gold/40 text-primary",
     label: "Seller / Agent",
     description: "Post & manage listings",
   },
-  {
-    href: "/admin/login",
-    icon: LayoutDashboard,
-    iconBg: "bg-muted text-muted-foreground",
-    label: "Admin",
-    description: "Platform management",
-  },
-] as const;
-
-/* ── R Logo SVG — Luxury monogram ──────────────────── */
-function RLogo({ size = 40 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="rr-bg" x1="0" y1="0" x2="48" y2="48">
-          <stop offset="0%" stopColor="#1a1a1a" />
-          <stop offset="100%" stopColor="#0d0d0d" />
-        </linearGradient>
-        <linearGradient id="rr-gold" x1="12" y1="8" x2="36" y2="40">
-          <stop offset="0%" stopColor="#e8c15a" />
-          <stop offset="40%" stopColor="#d4a030" />
-          <stop offset="70%" stopColor="#f0d060" />
-          <stop offset="100%" stopColor="#c89520" />
-        </linearGradient>
-        <linearGradient id="rr-shine" x1="0" y1="0" x2="48" y2="0">
-          <stop offset="0%" stopColor="#fff" stopOpacity="0.08" />
-          <stop offset="50%" stopColor="#fff" stopOpacity="0.15" />
-          <stop offset="100%" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {/* Base — deep black with subtle border */}
-      <rect width="48" height="48" rx="12" fill="url(#rr-bg)" />
-      <rect x="0.5" y="0.5" width="47" height="47" rx="11.5" stroke="#c89520" strokeOpacity="0.3" />
-      {/* Gold R — elegant serif */}
-      <path
-        d="M14.5 37V11.5h9.2c2.2 0 3.9.6 5.1 1.8 1.2 1.2 1.8 2.8 1.8 4.7 0 1.5-.4 2.8-1.2 3.9-.8 1.1-2 1.8-3.4 2.1L33.5 37h-4.8l-6.8-12.2h-2.6V37h-4.8zm4.8-16.2h4.2c1.1 0 2-.3 2.6-1 .6-.6.9-1.5.9-2.5s-.3-1.8-.9-2.4c-.6-.6-1.5-1-2.6-1h-4.2v6.9z"
-        fill="url(#rr-gold)"
-      />
-      {/* Crown detail — 3 points above R */}
-      <path d="M18 9l2-2.5 2 1.5 2-1.5 2-1.5 2 1.5 2-1.5L32 9h-14z" fill="url(#rr-gold)" fillOpacity="0.45" />
-      {/* Subtle diagonal shine */}
-      <rect x="0" y="0" width="48" height="48" rx="12" fill="url(#rr-shine)" />
-    </svg>
-  );
-}
+] as const; // Admin sign-in lives at /admin/login and is deliberately not advertised publicly.
 
 /* ── Main header component ──────────────────────────── */
+const DARK_TOP_PATHS = [
+  "/", "/projects", "/listings", "/property/", "/about", "/contact", "/localities", "/locality/", "/nri", "/map",
+  "/home-loan", "/property-valuation", "/post-requirement", "/list-your-property", "/compare",
+  "/privacy", "/terms", "/type/", "/account",
+  "/guides", "/guides/", "/builders", "/builders/", "/fees",
+];
+
 export function SiteHeader() {
   const pathname = usePathname();
   const { user } = useAuth();
@@ -115,67 +85,98 @@ export function SiteHeader() {
   const dashboardHref =
     role === "admin" ? "/admin"
       : role === "buyer" ? "/account"
-        : role ? "/seller" : "/login";
+        : role === "sales" ? "/sales"
+          : role ? "/seller" : "/login";
   const dashboardLabel =
     role === "admin" ? "Admin panel"
       : role === "buyer" ? "My account"
-        : role ? "Seller panel" : "";
+        : role === "sales" ? "Sales panel"
+          : role ? "Seller panel" : "";
+
+  // On the homepage the bar floats transparent over the dark hero until the page scrolls.
+  // Pages whose first section is dark get a transparent, light header. Known
+  // routes are matched up front (no flash); anything else is detected from the
+  // [data-dark-top] marker that dark heroes and PageIntro render.
+  const knownDark = DARK_TOP_PATHS.some((p) => (p.length > 1 && p.endsWith("/") ? pathname.startsWith(p) : pathname === p));
+  // Detection is keyed by pathname so a stale result from the previous route is ignored.
+  const [detected, setDetected] = useState<{ path: string; dark: boolean } | null>(null);
+  useEffect(() => {
+    const id = requestAnimationFrame(() =>
+      setDetected({ path: pathname, dark: Boolean(document.querySelector("[data-dark-top]")) })
+    );
+    return () => cancelAnimationFrame(id);
+  }, [pathname]);
+  const detectedDark = detected?.path === pathname ? detected.dark : null;
+  const darkTop = knownDark || Boolean(detectedDark);
+  const overHero = darkTop && !scrolled && !mobileOpen;
+  const quiet = overHero ? "text-ivory/70 hover:text-ivory" : "text-muted-foreground hover:text-ink";
+
+  const settings = useSiteSettings();
+  const phone = settings.supportPhone?.trim();
 
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 transition-all duration-300",
-        scrolled
-          ? "border-b border-border bg-white shadow-card"
-          : "border-b border-transparent bg-white/80 backdrop-blur-xl"
+        "sticky top-0 z-50 transition-all duration-500",
+        overHero
+          ? "border-b border-ivory/10 bg-transparent"
+          : scrolled
+            ? "border-b border-border bg-ivory/95 backdrop-blur-md"
+            : "border-b border-border/60 bg-ivory",
       )}
     >
+      {/* ── Utility bar (collapses once the page scrolls) ── */}
+      <div
+        className={cn(
+          "overflow-hidden bg-ink text-ivory/60 transition-all duration-500",
+          scrolled ? "h-0" : "h-8",
+        )}
+      >
+        <div className="mx-auto flex h-8 max-w-7xl items-center justify-between px-4 text-[9.5px] font-semibold uppercase tracking-[0.3em] sm:px-6 lg:px-8">
+          <span>
+            Mangalore <span className="mx-2 text-gold">·</span> Verified listings
+          </span>
+          {phone ? (
+            <a href={`tel:${phone.replace(/\s/g, "")}`} className="hidden items-center gap-2 hover:text-ivory sm:flex">
+              <Phone className="size-3 text-gold" /> {phone}
+            </a>
+          ) : (
+            <Link href="/contact" className="hidden hover:text-ivory sm:inline">
+              Enquiries
+            </Link>
+          )}
+        </div>
+      </div>
+
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-6">
-
-          {/* ── Left: Logo ── */}
-          <Link href="/" className="group flex shrink-0 items-center gap-3">
-            <div className="transition-transform group-hover:scale-105">
-              <RLogo size={42} />
-            </div>
-            <div className="hidden sm:block">
-              <div className="flex items-baseline gap-0.5">
-                <span className="text-[19px] font-extrabold tracking-tight text-gray-900">
-                  Rohan
-                </span>
-                <span className="text-[19px] font-extrabold tracking-tight text-amber-600">
-                  Reality
-                </span>
-              </div>
-              <span className="block text-[9px] font-semibold uppercase tracking-[.25em] text-gray-400">
-                Luxury Living
-              </span>
-            </div>
+          {/* ── Left: Wordmark ── */}
+          <Link href="/" aria-label="RohanReality home" className="shrink-0">
+            <Wordmark tone={overHero ? "light" : "dark"} />
           </Link>
 
           {/* ── Center: Desktop Nav ── */}
-          <nav className="hidden items-center gap-1 lg:flex">
+          <nav className="hidden items-center gap-9 lg:flex">
             {navItems.map((item) => {
               const href = item.href as string;
-              const active =
-                pathname === href ||
-                (href !== "/" && pathname.startsWith(href + "/"));
-
+              const active = pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "relative rounded-lg px-3.5 py-2 text-sm font-medium transition-all duration-200",
-                    active
-                      ? "bg-primary-soft text-primary"
-                      : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                    "group relative py-2 text-[11px] font-semibold uppercase tracking-[0.22em] transition-colors",
+                    active ? (overHero ? "text-ivory" : "text-ink") : quiet,
+                    "desktopClass" in item ? item.desktopClass : undefined,
                   )}
                 >
                   {item.label}
-                  {active && (
-                    <span className="absolute bottom-0 left-1/2 h-0.5 w-5 -translate-x-1/2 rounded-full bg-primary" />
-                  )}
+                  <span
+                    className={cn(
+                      "absolute -bottom-0.5 left-0 h-px bg-gold transition-all duration-500",
+                      active ? "w-full" : "w-0 group-hover:w-full",
+                    )}
+                  />
                 </Link>
               );
             })}
@@ -183,61 +184,50 @@ export function SiteHeader() {
 
           {/* ── Right: Actions ── */}
           <div className="flex items-center gap-2">
-            {/* Desktop actions (lg+) */}
-            <div className="hidden items-center gap-2 lg:flex">
+            <div className="hidden items-center gap-5 lg:flex">
               {role ? (
                 <>
                   <Link
                     href={dashboardHref}
-                    className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+                    className={"flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] transition-colors " + quiet}
                   >
-                    <LayoutDashboard className="size-4" />
+                    <LayoutDashboard className="size-3.5" />
                     {dashboardLabel}
                   </Link>
                   <button
                     onClick={() => logout()}
-                    className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+                    className={"flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] transition-colors " + quiet}
                   >
-                    <LogOut className="size-4" />
+                    <LogOut className="size-3.5" />
                     Sign out
                   </button>
                 </>
               ) : (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button className="flex items-center gap-1.5 rounded-lg border border-border/60 px-3.5 py-2 text-sm font-medium text-muted-foreground transition-all hover:border-primary/30 hover:bg-primary/5 hover:text-primary">
-                      <User className="size-4" />
-                      Sign In
-                      <ChevronDown className="size-3 opacity-50" />
+                    <button className={"flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] transition-colors " + quiet}>
+                      Sign in
+                      <ChevronDown className="size-3 opacity-60" />
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="end"
-                    className="w-72 rounded-2xl border border-border/60 p-3 shadow-modal"
-                  >
-                    <p className="mb-2 px-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50">
-                      Sign in as
-                    </p>
+                  <DropdownMenuContent align="end" className="w-72 rounded-sm border border-border bg-card p-3 shadow-modal">
+                    <p className="mb-2 px-2 text-[9.5px] font-semibold uppercase tracking-[0.3em] text-primary">Sign in as</p>
+                    <div className="gold-rule-left mb-2" />
                     <div className="space-y-1">
                       {signInCards.map((card) => (
                         <Link
                           key={card.href}
                           href={card.href}
-                          className="group flex items-center gap-3 rounded-xl p-2.5 transition-all hover:bg-muted/60"
+                          className="group flex items-center gap-3 rounded-sm p-2.5 transition-colors hover:bg-muted/60"
                         >
-                          <div
-                            className={cn(
-                              "flex size-10 shrink-0 items-center justify-center rounded-xl",
-                              card.iconBg
-                            )}
-                          >
-                            <card.icon className="size-4.5" />
+                          <div className={cn("flex size-9 shrink-0 items-center justify-center rounded-sm", card.iconBg)}>
+                            <card.icon className="size-4" />
                           </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="text-sm font-semibold">{card.label}</div>
+                          <div className="min-w-0 flex-1">
+                            <div className="font-display text-lg leading-tight">{card.label}</div>
                             <div className="text-xs text-muted-foreground">{card.description}</div>
                           </div>
-                          <ArrowRight className="size-3.5 text-muted-foreground/30 transition-all group-hover:translate-x-0.5 group-hover:text-primary" />
+                          <ArrowRight className="size-3.5 text-muted-foreground/40 transition-all group-hover:translate-x-0.5 group-hover:text-primary" />
                         </Link>
                       ))}
                     </div>
@@ -245,13 +235,9 @@ export function SiteHeader() {
                 </DropdownMenu>
               )}
 
-              {/* CTA — Post Property */}
-              <Link
-                href="/seller/properties/new"
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-gray-900 px-5 text-sm font-semibold text-amber-400 shadow-button ring-1 ring-amber-600/20 transition-all hover:-translate-y-0.5 hover:bg-gray-800 hover:ring-amber-500/40 active:translate-y-0 press-effect"
-              >
-                <Sparkles className="size-4" />
-                Post Property
+              <Link href="/seller/properties/new" className={cn("btn-lux-outline h-10! px-5!", overHero ? "text-ivory" : "text-ink")}>
+                List Property
+                <ArrowUpRight className="size-3.5" />
               </Link>
             </div>
 
@@ -259,88 +245,69 @@ export function SiteHeader() {
             <div className="lg:hidden">
               <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
                 <SheetTrigger asChild>
-                  <button className="flex size-10 items-center justify-center rounded-xl text-foreground transition-colors hover:bg-muted">
-                    <Menu className="size-5" />
+                  <button aria-label="Open menu" className={cn("flex size-10 items-center justify-center transition-colors hover:text-primary", overHero ? "text-ivory" : "text-ink")}>
+                    <Menu className="size-5" strokeWidth={1.5} />
                   </button>
                 </SheetTrigger>
-                <SheetContent side="right" className="w-80 p-0">
+                <SheetContent side="right" className="w-80 border-l border-border bg-ivory p-0">
                   <div className="flex h-full flex-col">
-                    {/* Mobile header */}
-                    <div className="flex items-center gap-3 border-b px-5 py-4">
-                      <RLogo size={40} />
-                      <div>
-                        <div className="flex items-baseline gap-0.5">
-                          <span className="text-lg font-extrabold text-gray-900">Rohan</span>
-                          <span className="text-lg font-extrabold text-amber-600">Reality</span>
-                        </div>
-                        <span className="block text-[9px] font-semibold uppercase tracking-[.25em] text-gray-400">Luxury Living</span>
-                      </div>
+                    <div className="border-b border-border px-6 py-5">
+                      <Wordmark />
                     </div>
 
-                    <nav className="flex-1 overflow-y-auto px-4 py-5">
-                      {/* Browse section */}
-                      <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50">
-                        Browse
-                      </p>
-                      <div className="space-y-0.5">
-                        {navItems.map((item) => {
-                          const Icon = item.icon;
-                          return (
-                            <Link
-                              key={item.href}
-                              href={item.href}
-                              onClick={() => setMobileOpen(false)}
-                              className={cn(
-                                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all",
-                                pathname === item.href
-                                  ? "bg-primary-soft text-primary"
-                                  : "text-foreground hover:bg-muted/50"
-                              )}
-                            >
-                              <Icon className="size-4 text-muted-foreground" />
-                              {item.label}
-                            </Link>
-                          );
-                        })}
+                    <nav className="flex-1 overflow-y-auto px-6 py-6">
+                      <p className="eyebrow mb-4">Browse</p>
+                      <div>
+                        {navItems.map((item, i) => (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={() => setMobileOpen(false)}
+                            className={cn(
+                              "flex items-baseline gap-4 border-b border-border/70 py-3.5 transition-colors",
+                              pathname === item.href ? "text-primary" : "text-ink hover:text-primary",
+                            )}
+                          >
+                            <span className="numeral text-sm">0{i + 1}</span>
+                            <span className="font-display text-2xl">{item.label}</span>
+                          </Link>
+                        ))}
                       </div>
 
-                      {/* Account section */}
-                      <div className="mt-6 space-y-2 border-t pt-5">
-                        <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50">
-                          Account
-                        </p>
+                      <div className="mt-8">
+                        <p className="eyebrow mb-4">Account</p>
                         {role ? (
-                          <>
+                          <div className="space-y-2">
                             <Link
                               href={dashboardHref}
                               onClick={() => setMobileOpen(false)}
-                              className="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5 text-sm font-semibold text-primary"
+                              className="flex items-center gap-3 border border-gold/40 px-4 py-3 text-sm font-semibold text-ink"
                             >
-                              <LayoutDashboard className="size-4" />
+                              <LayoutDashboard className="size-4 text-primary" />
                               {dashboardLabel}
                             </Link>
                             <button
                               onClick={() => { logout(); setMobileOpen(false); }}
-                              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"
+                              className="flex w-full items-center gap-3 px-4 py-3 text-sm text-muted-foreground transition-colors hover:text-ink"
                             >
                               <LogOut className="size-4" />
                               Sign out
                             </button>
-                          </>
+                          </div>
                         ) : (
-                          <div className="space-y-1.5">
+                          <div className="space-y-2">
                             {signInCards.map((card) => (
                               <Link
                                 key={card.href}
                                 href={card.href}
                                 onClick={() => setMobileOpen(false)}
-                                className="group flex items-center gap-3 rounded-xl border border-border/60 p-3 transition-all hover:border-primary/20 hover:bg-primary/5"
+                                className="group flex items-center gap-3 border border-border p-3 transition-colors hover:border-gold/60"
                               >
-                                <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", card.iconBg)}>
-                                  <card.icon className="size-4.5" />
+                                <div className={cn("flex size-9 shrink-0 items-center justify-center rounded-sm", card.iconBg)}>
+                                  <card.icon className="size-4" />
                                 </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="text-sm font-semibold">{card.label}</div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-display text-lg leading-tight">{card.label}</div>
                                   <div className="text-xs text-muted-foreground">{card.description}</div>
                                 </div>
                               </Link>
@@ -349,15 +316,13 @@ export function SiteHeader() {
                         )}
                       </div>
 
-                      {/* Post Property CTA */}
-                      <div className="mt-6 border-t pt-5">
+                      <div className="mt-8">
                         <Link
                           href="/seller/properties/new"
                           onClick={() => setMobileOpen(false)}
-                          className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-bold text-white shadow-button press-effect"
+                          className="btn-lux w-full"
                         >
-                          <Sparkles className="size-4" />
-                          Post Property Free
+                          List Your Property
                         </Link>
                       </div>
                     </nav>

@@ -48,7 +48,28 @@ public class AdminCatalogController {
       String description,
       String imageUrl,
       Boolean isFeatured,
-      Boolean isActive) {}
+      Boolean isActive,
+      String guideIntro,
+      String schools,
+      String hospitals,
+      String commute,
+      String upcoming) {}
+
+  /** Area guide fields: null leaves the stored value alone (older clients), blank clears it. */
+  private static void applyGuide(LocalityEntity l, UpsertLocationRequest req) {
+    if (req.guideIntro() != null) l.guideIntro = normalizeNullable(req.guideIntro());
+    if (req.schools() != null) l.schools = normalizeLines(req.schools());
+    if (req.hospitals() != null) l.hospitals = normalizeLines(req.hospitals());
+    if (req.commute() != null) l.commute = normalizeLines(req.commute());
+    if (req.upcoming() != null) l.upcoming = normalizeLines(req.upcoming());
+  }
+
+  /** Trim each line and drop empty ones; null when nothing is left. */
+  private static String normalizeLines(String v) {
+    var lines =
+        v.lines().map(String::trim).filter(x -> !x.isEmpty()).toList();
+    return lines.isEmpty() ? null : String.join("\n", lines);
+  }
 
   @GetMapping("/locations")
   public Object locations(@RequestParam(required = false) String q, @RequestParam(required = false) String active) {
@@ -78,6 +99,11 @@ public class AdminCatalogController {
                     put("imageUrl", l.imageUrl);
                     put("isFeatured", l.isFeatured);
                     put("isActive", l.isActive);
+                    put("guideIntro", l.guideIntro);
+                    put("schools", l.schools);
+                    put("hospitals", l.hospitals);
+                    put("commute", l.commute);
+                    put("upcoming", l.upcoming);
                     put("createdAt", l.createdAt);
                     put("updatedAt", l.updatedAt);
                   }
@@ -96,6 +122,7 @@ public class AdminCatalogController {
     l.imageUrl = normalizeNullable(req.imageUrl());
     l.isFeatured = req.isFeatured() != null && req.isFeatured();
     l.isActive = req.isActive() == null || req.isActive();
+    applyGuide(l, req);
     l.createdAt = Instant.now();
     l.updatedAt = Instant.now();
     l = localities.save(l);
@@ -115,6 +142,7 @@ public class AdminCatalogController {
     l.imageUrl = normalizeNullable(req.imageUrl());
     l.isFeatured = req.isFeatured() != null && req.isFeatured();
     if (req.isActive() != null) l.isActive = req.isActive();
+    applyGuide(l, req);
     l.updatedAt = Instant.now();
     localities.save(l);
     return java.util.Map.of("id", l.id, "slug", l.slug, "updatedAt", l.updatedAt);

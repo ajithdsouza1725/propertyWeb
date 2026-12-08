@@ -5,16 +5,21 @@ import { NextRequest, NextResponse } from "next/server";
  * and redirects unauthenticated users away from protected routes.
  * Does NOT call Spring Boot — only decodes the JWT to check expiry.
  */
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get("mh_token")?.value;
   const isValidToken = token ? isTokenNotExpired(token) : false;
 
   // Protected routes — require valid cookie
+  // /admin/login and /seller/login are the sign-in pages themselves, so they must stay public.
+  const isRoleLoginPage =
+    pathname === "/admin/login" || pathname === "/seller/login" || pathname === "/sales/login";
   const isProtected =
-    pathname.startsWith("/admin") ||
-    pathname.startsWith("/seller") ||
-    pathname.startsWith("/account");
+    !isRoleLoginPage &&
+    (pathname.startsWith("/admin") ||
+      pathname.startsWith("/seller") ||
+      pathname.startsWith("/sales") ||
+      pathname.startsWith("/account"));
 
   if (isProtected && !isValidToken) {
     // Expired token — delete it
@@ -58,6 +63,7 @@ export const config = {
   matcher: [
     "/admin/:path*",
     "/seller/:path*",
+    "/sales/:path*",
     "/account/:path*",
     "/login",
     "/signup",

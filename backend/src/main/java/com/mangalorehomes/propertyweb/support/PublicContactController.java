@@ -38,6 +38,9 @@ public class PublicContactController {
           "Too many messages from your network. Please wait a few minutes and try again.");
     }
 
+    // Bot filled the hidden honeypot field: pretend success, store nothing.
+    if (req.website() != null && !req.website().isBlank()) return Map.of("ok", true);
+
     var m = new ContactMessageEntity();
     m.name = req.name().trim();
     m.email = req.email() == null || req.email().isBlank() ? null : req.email().trim();
@@ -66,11 +69,6 @@ public class PublicContactController {
   }
 
   private static String clientIp(HttpServletRequest req) {
-    // Respect X-Forwarded-For for reverse-proxy setups (nginx, Cloudflare, etc).
-    String xff = req.getHeader("X-Forwarded-For");
-    if (xff != null && !xff.isBlank()) {
-      return xff.split(",")[0].trim();
-    }
-    return req.getRemoteAddr();
+    return com.mangalorehomes.propertyweb.api.RateLimiter.clientIp(req);
   }
 }

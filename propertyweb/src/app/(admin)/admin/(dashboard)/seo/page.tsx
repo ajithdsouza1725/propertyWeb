@@ -18,6 +18,8 @@ function str(v: unknown): string {
 
 const DEFAULT_PAGES = ["homepage", "buy", "rent", "sell", "locality", "property_type", "contact", "about"];
 
+type SeoPageKeyRow = { pageKey?: string | null; key?: string | null };
+
 export default function AdminSeoPage() {
   const token = useAccessToken();
   const apiOk = adminDashboardApiEnabled(token);
@@ -37,10 +39,11 @@ export default function AdminSeoPage() {
   // Load the global SEO defaults
   useEffect(() => {
     let mounted = true;
-    if (!apiOk) { setLoading(false); return; }
+    // Signed out: nothing to load (every control is disabled via !apiOk anyway).
+    if (!apiOk) return;
     Promise.all([
       apiFetch<Record<string, unknown>>("/api/admin/cms/seo", { token: token ?? undefined }),
-      apiFetch<any[]>("/api/admin/seo-pages", { token: token ?? undefined }).catch(() => []),
+      apiFetch<SeoPageKeyRow[]>("/api/admin/seo-pages", { token: token ?? undefined }).catch((): SeoPageKeyRow[] => []),
     ]).then(([m, pages]) => {
       if (!mounted) return;
       setPageKey(str(m.pageKey) || "homepage");
@@ -50,7 +53,7 @@ export default function AdminSeoPage() {
       setSchemaJson(str(m.schemaJson));
       // Merge existing page keys with defaults
       if (Array.isArray(pages)) {
-        const existing = pages.map((p: any) => p.pageKey ?? p.key).filter(Boolean);
+        const existing = pages.map((p) => p.pageKey ?? p.key).filter((k): k is string => Boolean(k));
         const merged = [...new Set([...DEFAULT_PAGES, ...existing])];
         setPageKeys(merged);
       }
@@ -252,7 +255,7 @@ export default function AdminSeoPage() {
                 {title || "Page Title"}
               </div>
               <div className="text-sm text-emerald-700 truncate mt-0.5">
-                mangalorehomes.in/{pageKey === "homepage" ? "" : pageKey}
+                rohanreality.in/{pageKey === "homepage" ? "" : pageKey}
               </div>
               <div className="text-sm text-gray-600 mt-1 line-clamp-2">
                 {description || "Meta description will appear here..."}

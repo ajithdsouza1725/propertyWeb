@@ -22,9 +22,12 @@ export function ImageLightbox({
 }) {
   const [index, setIndex] = useState(initialIndex);
 
-  useEffect(() => {
+  // Reset to initialIndex whenever the lightbox opens (or initialIndex changes while open).
+  const [prevProps, setPrevProps] = useState({ open, initialIndex });
+  if (prevProps.open !== open || prevProps.initialIndex !== initialIndex) {
+    setPrevProps({ open, initialIndex });
     if (open) setIndex(initialIndex);
-  }, [open, initialIndex]);
+  }
 
   const prev = useCallback(() => {
     setIndex((i) => (i > 0 ? i - 1 : images.length - 1));

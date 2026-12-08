@@ -57,6 +57,38 @@ public class EnquiryEntity {
   @Column(name = "assigned_at")
   public Instant assignedAt;
 
+  /** Sales pipeline: NEW, CONTACTED, VISIT_SCHEDULED, NEGOTIATION, WON, LOST. */
+  @Column(nullable = false, length = 20)
+  public String stage = "NEW";
+
+  @Column(name = "admin_notes")
+  public String adminNotes;
+
+  @Column(name = "follow_up_on")
+  public java.time.LocalDate followUpOn;
+
+  @Column(name = "deal_value", precision = 14, scale = 2)
+  public java.math.BigDecimal dealValue;
+
+  /** Buyer-requested site visit (optional). */
+  @Column(name = "visit_date")
+  public java.time.LocalDate visitDate;
+
+  @Column(name = "visit_slot", length = 20)
+  public String visitSlot;
+
+  /** Sales team member working this lead (role = sales). */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "assigned_sales_id")
+  public UserEntity assignedSales;
+
+  @Column(name = "sales_assigned_at")
+  public Instant salesAssignedAt;
+
+  /** First call, WhatsApp, email or stage move after the lead came in. */
+  @Column(name = "first_contacted_at")
+  public Instant firstContactedAt;
+
   @Column(name = "updated_at", nullable = false)
   public Instant updatedAt = Instant.now();
 }

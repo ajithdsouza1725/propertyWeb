@@ -74,6 +74,7 @@ export function SellerPropertyImagesField({
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {imageUrls.map((u) => (
             <div key={u} className="relative aspect-4/3 overflow-hidden rounded-lg border bg-muted/30">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={mediaAbsoluteUrl(u)} alt="" className="size-full object-cover" />
             </div>
           ))}

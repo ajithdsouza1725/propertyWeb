@@ -19,7 +19,7 @@ export function ListingsSort({ value }: { value: string }) {
         router.push(`${pathname}?${sp.toString()}`);
       }}
     >
-      <SelectTrigger className="h-10 w-[190px]">
+      <SelectTrigger className="h-10 w-[190px] border-ivory/25 bg-transparent text-ivory [&_svg]:text-gold">
         <SelectValue placeholder="Relevance" />
       </SelectTrigger>
       <SelectContent>

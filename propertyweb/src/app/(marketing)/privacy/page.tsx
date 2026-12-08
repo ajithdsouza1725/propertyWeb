@@ -1,5 +1,13 @@
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
+import type { Metadata } from "next";
+import { PageIntro } from "@/components/site/page-intro";
 import { apiFetch } from "@/lib/api";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description: "How RohanReality collects, uses and protects your personal data.",
+  alternates: { canonical: "/privacy" },
+};
+
 
 const PLACEHOLDER_RE = /starter privacy|sign in as admin|not configured yet/i;
 
@@ -12,28 +20,25 @@ async function getPrivacyBody(): Promise<string> {
   } catch {
     // ignore
   }
-  return "Our privacy policy is being finalized. Please check back soon or contact us at support@mangalorehomes.in for any questions.";
+  return "Our privacy policy is being finalized. Please check back soon or reach us through the Contact page.";
 }
 
 export default async function PrivacyPage() {
   const content = await getPrivacyBody();
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10">
-      <Breadcrumb>
-        <BreadcrumbList>
-          <BreadcrumbItem>
-            <BreadcrumbLink href="/">Home</BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem>
-            <BreadcrumbPage>Privacy</BreadcrumbPage>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
-
-      <h1 className="mt-6 text-3xl font-semibold tracking-tight">Privacy Policy</h1>
-      <div className="prose prose-zinc mt-4 max-w-none whitespace-pre-wrap dark:prose-invert">{content}</div>
+    <div className="bg-background">
+      <PageIntro
+        eyebrow="Legal"
+        title="Privacy"
+        accent="policy"
+        breadcrumb={[{ label: "Home", href: "/" }, { label: "Privacy" }]}
+      />
+      <article className="mx-auto max-w-3xl px-6 py-16 lg:py-24">
+        <div className="whitespace-pre-wrap text-[15px] leading-8 text-foreground/85">
+          {content}
+        </div>
+      </article>
     </div>
   );
 }

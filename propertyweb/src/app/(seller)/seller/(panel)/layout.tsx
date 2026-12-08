@@ -12,8 +12,8 @@ export default function SellerPanelLayout({
 }>) {
   return (
     <SellerGuard>
-      <div className="min-h-dvh bg-muted/20">
-        <div className="mx-auto flex max-w-7xl">
+      <div className="lux-app min-h-dvh bg-background">
+        <div className="flex">
           <AppSidebar
             title="Seller Panel"
             subtitle="Manage listings & enquiries"
@@ -29,11 +29,11 @@ export default function SellerPanelLayout({
           />
 
           <div className="flex min-w-0 flex-1 flex-col">
-            <Suspense fallback={<div className="h-[52px] border-b bg-background" />}>
+            <Suspense fallback={<div className="h-[62px] border-b border-border bg-background" />}>
               <AppTopbar placeholder="Search listings or enquiries (URL ?q=)…" />
             </Suspense>
             <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Loading…</div>}>
-              <div className="p-4 md:p-6">{children}</div>
+              <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1300px] p-5 outline-none md:p-10">{children}</main>
             </Suspense>
           </div>
         </div>

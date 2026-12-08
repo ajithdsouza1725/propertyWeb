@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { getRecentlyViewed, type RecentlyViewedItem } from "@/lib/recently-viewed";
+import { useMemo } from "react";
+import { getRecentlyViewed } from "@/lib/recently-viewed";
+import { useHydrated } from "@/lib/use-access-token";
 import { Clock, ArrowRight } from "lucide-react";
 
 /**
@@ -10,11 +11,9 @@ import { Clock, ArrowRight } from "lucide-react";
  * localStorage). Render on homepage, listings sidebar, or account page.
  */
 export function RecentlyViewedStrip() {
-  const [items, setItems] = useState<RecentlyViewedItem[]>([]);
-
-  useEffect(() => {
-    setItems(getRecentlyViewed());
-  }, []);
+  // localStorage is only read on the client, after hydration.
+  const hydrated = useHydrated();
+  const items = useMemo(() => (hydrated ? getRecentlyViewed() : []), [hydrated]);
 
   if (items.length === 0) return null;
 

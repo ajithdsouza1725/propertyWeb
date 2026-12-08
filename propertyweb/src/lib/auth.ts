@@ -24,6 +24,8 @@ export async function logout() {
     // best-effort
   }
   fireAuthChanged();
+  // Full page load on purpose: drops all client state/caches from the signed-in session.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.assign("/login");
 }
 

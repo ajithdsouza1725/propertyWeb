@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { AuthShell } from "@/components/site/auth-shell";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { Lock, Eye, EyeOff, ArrowRight, ArrowLeft, CheckCircle2, ShieldCheck } from "lucide-react";
+import { Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
 
 function StrengthBar({ password }: { password: string }) {
   const len = password.length;
@@ -12,7 +13,7 @@ function StrengthBar({ password }: { password: string }) {
   const hasNum = /[0-9]/.test(password);
   const score = (len >= 8 ? 1 : 0) + (len >= 12 ? 1 : 0) + (hasUpper ? 1 : 0) + (hasNum ? 1 : 0);
   const labels = ["", "Weak", "Fair", "Good", "Strong"];
-  const colors = ["", "bg-red-400", "bg-amber-400", "bg-emerald-400", "bg-emerald-500"];
+  const colors = ["", "bg-destructive", "bg-gold", "bg-primary", "bg-ink"];
   if (!password) return null;
   return (
     <div className="mt-2 space-y-1">
@@ -20,7 +21,7 @@ function StrengthBar({ password }: { password: string }) {
         {[1, 2, 3, 4].map((i) => (
           <div
             key={i}
-            className={`h-1.5 flex-1 rounded-full transition-all ${i <= score ? colors[score] : "bg-muted"}`}
+            className={`h-px flex-1 transition-all ${i <= score ? colors[score] : "bg-muted"}`}
           />
         ))}
       </div>
@@ -63,23 +64,20 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-12">
-      <div className="w-full max-w-sm">
-        {/* Icon */}
-        <div className="mb-8 flex flex-col items-center text-center">
-          <div className="flex size-14 items-center justify-center rounded-2xl bg-linear-to-br from-primary to-[oklch(0.38_0.22_280)] shadow-lg shadow-primary/20">
-            <ShieldCheck className="size-7 text-white" />
-          </div>
-          <h1 className="mt-4 text-2xl font-extrabold tracking-tight">Set new password</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Create a strong password for your account.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border bg-card px-7 py-6 shadow-sm">
+    <AuthShell
+      eyebrow="Account"
+      title="Set a new"
+      accent="password"
+      lead="Choose a strong password for your account."
+      panelTitle="Choose a new"
+      panelAccent="password"
+      panelNote="Use at least ten characters. A phrase is easier to remember than a code."
+      footer={<Link href="/login" className="link-lux">Back to sign in</Link>}
+    >
+      <div className="border border-border bg-card p-7 md:p-8">
           {/* No token */}
           {!token && (
-            <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <div className="mb-5 border border-gold/40 bg-accent-soft px-4 py-3 text-sm text-foreground">
               Reset link is missing or invalid. Please{" "}
               <Link href="/forgot-password" className="font-semibold underline underline-offset-2">
                 request a new one
@@ -90,11 +88,8 @@ export function ResetPasswordForm() {
 
           {done ? (
             <div className="flex flex-col items-center gap-4 py-4 text-center">
-              <div className="flex size-14 items-center justify-center rounded-full bg-emerald-50">
-                <CheckCircle2 className="size-8 text-emerald-500" />
-              </div>
               <div>
-                <h2 className="font-bold">Password updated!</h2>
+                <h2 className="font-display text-3xl font-normal">Password updated.</h2>
                 <p className="mt-1.5 text-sm text-muted-foreground">
                   Redirecting you to sign in…
                 </p>
@@ -103,14 +98,14 @@ export function ResetPasswordForm() {
           ) : (
             <div className="space-y-4">
               {error && (
-                <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                <div className="border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
                   {error}
                 </div>
               )}
 
               {/* New password */}
               <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/60">
+                <label className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
                   New password
                 </label>
                 <div className="relative">
@@ -122,7 +117,7 @@ export function ResetPasswordForm() {
                     onChange={(e) => setPassword(e.target.value)}
                     disabled={!token}
                     autoComplete="new-password"
-                    className="h-11 w-full rounded-xl border bg-muted/30 pl-10 pr-11 text-sm outline-none transition placeholder:text-muted-foreground/40 focus:border-primary/40 focus:bg-background focus:ring-2 focus:ring-primary/15 disabled:opacity-50"
+                    className="h-11 w-full rounded-sm border bg-card pl-10 pr-11 text-sm outline-none transition placeholder:text-muted-foreground/40 focus:border-gold disabled:opacity-50"
                   />
                   <button
                     type="button"
@@ -138,7 +133,7 @@ export function ResetPasswordForm() {
 
               {/* Confirm */}
               <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/60">
+                <label className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
                   Confirm password
                 </label>
                 <div className="relative">
@@ -151,7 +146,7 @@ export function ResetPasswordForm() {
                     onKeyDown={(e) => e.key === "Enter" && handleReset()}
                     disabled={!token}
                     autoComplete="new-password"
-                    className={`h-11 w-full rounded-xl border bg-muted/30 pl-10 pr-11 text-sm outline-none transition placeholder:text-muted-foreground/40 focus:bg-background focus:ring-2 disabled:opacity-50 ${mismatch ? "border-destructive/50 focus:border-destructive/50 focus:ring-destructive/15" : "focus:border-primary/40 focus:ring-primary/15"}`}
+                    className={`h-11 w-full rounded-sm border bg-card pl-10 pr-11 text-sm outline-none transition placeholder:text-muted-foreground/40 disabled:opacity-50 ${mismatch ? "border-destructive/50 focus:border-destructive/50 focus:ring-destructive/15" : "focus:border-gold"}`}
                   />
                   <button
                     type="button"
@@ -170,11 +165,11 @@ export function ResetPasswordForm() {
               <button
                 onClick={handleReset}
                 disabled={loading || !canSubmit}
-                className="mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white shadow-md shadow-primary/25 transition-all hover:bg-primary/90 hover:-translate-y-px hover:shadow-lg active:translate-y-0 disabled:pointer-events-none disabled:opacity-50"
+                className="mt-1 btn-lux w-full disabled:pointer-events-none disabled:opacity-40"
               >
                 {loading ? (
                   <>
-                    <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    <span className="size-4 animate-spin rounded-full border border-ivory/30 border-t-ivory" />
                     Updating…
                   </>
                 ) : (
@@ -185,15 +180,6 @@ export function ResetPasswordForm() {
           )}
         </div>
 
-        <div className="mt-5 flex justify-center">
-          <Link
-            href="/login"
-            className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="size-3.5" /> Back to sign in
-          </Link>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

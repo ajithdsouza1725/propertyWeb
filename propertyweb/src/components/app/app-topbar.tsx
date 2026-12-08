@@ -14,7 +14,7 @@ import { apiFetch, getApiErrorMessage } from "@/lib/api";
 import type { PageResponse } from "@/lib/page-response";
 import { logout } from "@/lib/auth";
 import { useAccessToken } from "@/lib/use-access-token";
-import { Bell, LogOut, Search, User, ChevronRight } from "lucide-react";
+import { Bell, LogOut, Search, User } from "lucide-react";
 
 function searchBasePath(pathname: string): string | null {
   if (pathname.startsWith("/admin/properties")) return "/admin/properties";
@@ -22,6 +22,7 @@ function searchBasePath(pathname: string): string | null {
   if (pathname.startsWith("/admin/enquiries")) return "/admin/enquiries";
   if (pathname.startsWith("/seller/properties")) return "/seller/properties";
   if (pathname.startsWith("/seller/enquiries")) return "/seller/enquiries";
+  if (pathname.startsWith("/sales")) return "/sales/leads";
   if (pathname.startsWith("/admin")) return "/admin/properties";
   if (pathname.startsWith("/seller")) return "/seller/properties";
   return null;
@@ -47,12 +48,33 @@ type InAppNotification = {
 
 type Me = { fullName?: string | null; role?: string };
 
+type NotificationsResult = { unread: number; items: InAppNotification[]; error: string | null };
+
+const EMPTY_NOTIFICATIONS: NotificationsResult = { unread: 0, items: [], error: null };
+
+/** Unread count + latest notifications. Never throws; failures come back as `error`. */
+async function fetchNotifications(token: string): Promise<NotificationsResult> {
+  try {
+    const [countRes, page] = await Promise.all([
+      apiFetch<{ count?: number }>("/api/account/notifications/unread-count", { token }),
+      apiFetch<PageResponse<InAppNotification>>("/api/account/notifications?page=0&size=12", { token }),
+    ]);
+    return {
+      unread: typeof countRes.count === "number" ? countRes.count : 0,
+      items: Array.isArray(page.content) ? page.content : [],
+      error: null,
+    };
+  } catch (e: unknown) {
+    return { unread: 0, items: [], error: getApiErrorMessage(e, "Could not load notifications") };
+  }
+}
+
 export function AppTopbar({ placeholder }: { placeholder?: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
   const base = useMemo(() => searchBasePath(pathname), [pathname]);
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(() => searchParams.get("q") ?? "");
   const token = useAccessToken();
 
   const [me, setMe] = useState<Me | null>(null);
@@ -62,48 +84,57 @@ export function AppTopbar({ placeholder }: { placeholder?: string }) {
   const [notifError, setNotifError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!token) { setMe(null); return; }
-    apiFetch<Me>("/api/auth/me", { token }).then(setMe).catch(() => setMe(null));
+    // State is only set in promise callbacks (signed out resolves to null).
+    const req: Promise<Me | null> = token
+      ? apiFetch<Me>("/api/auth/me", { token }).catch(() => null)
+      : Promise.resolve(null);
+    void req.then(setMe);
   }, [token]);
 
   const refreshNotifications = useCallback(async () => {
     if (!token) { setUnread(0); setNotifItems([]); return; }
     setNotifLoading(true);
     setNotifError(null);
-    try {
-      const [countRes, page] = await Promise.all([
-        apiFetch<{ count?: number }>("/api/account/notifications/unread-count", { token }),
-        apiFetch<PageResponse<InAppNotification>>("/api/account/notifications?page=0&size=12", { token }),
-      ]);
-      setUnread(typeof countRes.count === "number" ? countRes.count : 0);
-      setNotifItems(Array.isArray(page.content) ? page.content : []);
-    } catch (e: unknown) {
-      setNotifError(getApiErrorMessage(e, "Could not load notifications"));
-      setUnread(0);
-      setNotifItems([]);
-    } finally {
-      setNotifLoading(false);
-    }
+    const r = await fetchNotifications(token);
+    setUnread(r.unread);
+    setNotifItems(r.items);
+    if (r.error) setNotifError(r.error);
+    setNotifLoading(false);
   }, [token]);
 
-  useEffect(() => { void refreshNotifications(); }, [refreshNotifications]);
-  useEffect(() => { setValue(searchParams.get("q") ?? ""); }, [searchParams]);
+  // Initial / on-login load: same requests as refreshNotifications, state set in the callback.
+  useEffect(() => {
+    const req = token ? fetchNotifications(token) : Promise.resolve(EMPTY_NOTIFICATIONS);
+    void req.then((r) => {
+      setUnread(r.unread);
+      setNotifItems(r.items);
+      if (token) setNotifError(r.error);
+    });
+  }, [token]);
+
+  // Keep the search box in sync with ?q= (adjusting state during render).
+  const [prevSearchParams, setPrevSearchParams] = useState(searchParams);
+  if (prevSearchParams !== searchParams) {
+    setPrevSearchParams(searchParams);
+    setValue(searchParams.get("q") ?? "");
+  }
 
   const searchEnabled = base != null;
-  const notificationsMoreHref = pathname.startsWith("/admin") ? "/admin/enquiries" : "/seller/enquiries";
+  const isSales = pathname.startsWith("/sales");
+  const notificationsMoreHref = pathname.startsWith("/admin") ? "/admin/enquiries" : isSales ? "/sales/leads" : "/seller/enquiries";
   const userInitials = me?.fullName ? initials(me.fullName) : (me?.role ? me.role[0]?.toUpperCase() : "U") ?? "U";
   const isAdmin = pathname.startsWith("/admin");
   const title = pageTitle(pathname);
 
   return (
-    <div className="flex items-center justify-between gap-4 border-b bg-background px-6 py-3">
+    <div className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-border bg-background/90 px-6 py-3.5 backdrop-blur md:px-10">
       {/* Left: page title breadcrumb */}
-      <div className="flex items-center gap-1.5 text-sm min-w-0">
-        <Link href={isAdmin ? "/admin" : "/seller"} className="text-muted-foreground hover:text-foreground transition-colors shrink-0">
-          {isAdmin ? "Admin" : "Seller"}
+      <div className="flex min-w-0 items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.28em]">
+        <Link href={isAdmin ? "/admin" : isSales ? "/sales" : "/seller"} className="shrink-0 text-muted-foreground transition-colors hover:text-primary">
+          {isAdmin ? "Admin" : isSales ? "Sales" : "Seller"}
         </Link>
-        <ChevronRight className="size-3 text-muted-foreground/50 shrink-0" />
-        <span className="font-semibold text-foreground truncate">{title}</span>
+        <span aria-hidden className="h-px w-4 shrink-0 bg-gold" />
+        <span className="truncate text-foreground">{title}</span>
       </div>
 
       {/* Center: search */}
@@ -120,7 +151,7 @@ export function AppTopbar({ placeholder }: { placeholder?: string }) {
         }}
       >
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground/50" />
+          <Search className="pointer-events-none absolute left-0 top-1/2 size-3.5 -translate-y-1/2 text-gold" strokeWidth={1.5} />
           <input
             name="q"
             type="text"
@@ -129,7 +160,7 @@ export function AppTopbar({ placeholder }: { placeholder?: string }) {
             onChange={(e) => setValue(e.target.value)}
             disabled={!searchEnabled}
             aria-label="Search"
-            className="h-9 w-full rounded-lg border bg-muted/40 pl-9 pr-4 text-sm transition-colors placeholder:text-muted-foreground/50 focus:border-primary/40 focus:bg-background focus:outline-none disabled:opacity-40"
+            className="h-9 w-full border-0 border-b border-border bg-transparent pl-7 pr-2 text-sm transition-colors placeholder:text-muted-foreground/60 focus:border-gold focus:outline-none disabled:opacity-40"
           />
         </div>
       </form>
@@ -142,11 +173,11 @@ export function AppTopbar({ placeholder }: { placeholder?: string }) {
             <button
               type="button"
               aria-label="Notifications"
-              className="relative flex size-9 items-center justify-center rounded-lg border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="relative flex size-9 items-center justify-center border border-border text-muted-foreground transition-colors hover:border-gold hover:text-primary"
             >
-              <Bell className="size-4" />
+              <Bell className="size-4" strokeWidth={1.5} />
               {unread > 0 && (
-                <span className="absolute -right-1 -top-1 flex min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white shadow-sm">
+                <span className="absolute -right-1.5 -top-1.5 flex min-w-[18px] items-center justify-center bg-gold px-1 text-[9px] font-bold text-ink">
                   {unread > 99 ? "99+" : unread}
                 </span>
               )}
@@ -212,7 +243,7 @@ export function AppTopbar({ placeholder }: { placeholder?: string }) {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex size-9 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-card transition-all hover:opacity-90"
+              className="flex size-9 items-center justify-center border border-gold bg-ink text-[11px] font-semibold tracking-[0.08em] text-gold transition-colors hover:bg-gold hover:text-ink"
             >
               {userInitials || <User className="size-4" />}
             </button>

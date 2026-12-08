@@ -22,10 +22,12 @@ type AdminUser = {
   phone: string | null;
   businessName: string | null;
   profileImage?: string | null;
-  role: "buyer" | "owner" | "agent" | "admin";
+  role: "buyer" | "owner" | "agent" | "admin" | "sales";
   status: "active" | "blocked" | "pending";
   isVerified: boolean;
   createdAt?: string;
+  propertyCount?: number;
+  enquiryCount?: number;
 };
 
 function roleBadge(role: string) {
@@ -36,6 +38,8 @@ function roleBadge(role: string) {
       return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 hover:bg-emerald-100"><Building2 className="size-3 mr-1" />Owner</Badge>;
     case "agent":
       return <Badge className="bg-purple-100 text-purple-700 border-purple-200 hover:bg-purple-100"><Briefcase className="size-3 mr-1" />Agent</Badge>;
+    case "sales":
+      return <Badge className="bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100"><Briefcase className="size-3 mr-1" />Sales</Badge>;
     case "admin":
       return <Badge className="bg-red-100 text-red-700 border-red-200 hover:bg-red-100"><Shield className="size-3 mr-1" />Admin</Badge>;
     default:
@@ -115,6 +119,7 @@ function UserTable({
                 <TableCell>
                   <div className="flex items-center gap-3">
                     {u.profileImage ? (
+                      // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={mediaAbsoluteUrl(u.profileImage)}
                         alt=""
@@ -160,14 +165,14 @@ function UserTable({
                   </div>
                   {/* Property + enquiry counts */}
                   <div className="flex items-center gap-2 mt-1">
-                    {(u as any).propertyCount > 0 && (
+                    {(u.propertyCount ?? 0) > 0 && (
                       <span className="inline-flex items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
-                        <Building2 className="size-2.5" />{(u as any).propertyCount} listings
+                        <Building2 className="size-2.5" />{u.propertyCount} listings
                       </span>
                     )}
-                    {(u as any).enquiryCount > 0 && (
+                    {(u.enquiryCount ?? 0) > 0 && (
                       <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
-                        {(u as any).enquiryCount} enquiries
+                        {u.enquiryCount} enquiries
                       </span>
                     )}
                   </div>
@@ -207,13 +212,37 @@ function UserTable({
   );
 }
 
+const NO_USERS: AdminUser[] = [];
+
+type UsersResult = { rows: AdminUser[]; error: string | null };
+
+/** Users for a search + status filter. Never throws: failures come back as `error`. */
+async function fetchUsers(token: string | null, q: string, status: string): Promise<UsersResult> {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set("q", q.trim());
+  if (status !== "any") params.set("status", status);
+  try {
+    const rows = await apiFetch<AdminUser[]>(`/api/admin/users${params.toString() ? `?${params.toString()}` : ""}`, {
+      token: token ?? undefined,
+    });
+    return { rows, error: null };
+  } catch (e: unknown) {
+    return { rows: [], error: (e as { message?: string })?.message ?? "Could not load users." };
+  }
+}
+
 export default function AdminUsersPage() {
   const token = useAccessToken();
   const apiOk = adminDashboardApiEnabled(token);
-  const [rows, setRows] = useState<AdminUser[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [fetchedRows, setRows] = useState<AdminUser[]>([]);
+  const rows = apiOk ? fetchedRows : NO_USERS;
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<string>("any");
+  // Loading = this token/search/status hasn't finished loading yet, or a manual reload is running.
+  const loadKey = `${token}|${q}|${status}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [reloading, setReloading] = useState(false);
+  const loading = apiOk && (loadedKey !== loadKey || reloading);
   const [tab, setTab] = useState("all");
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -221,7 +250,7 @@ export default function AdminUsersPage() {
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [form, setForm] = useState(() => emptyCreate());
   const [saving, setSaving] = useState(false);
-  const [blockingId, setBlockingId] = useState<number | null>(null);
+  const [, setBlockingId] = useState<number | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const confirm = useConfirm();
 
@@ -233,34 +262,42 @@ export default function AdminUsersPage() {
     return true;
   }, [apiOk, form, mode]);
 
-  const loadUsers = async () => {
-    if (!apiOk) { setRows([]); setLoading(false); return; }
-    setLoading(true);
-    setLoadError(null);
-    const params = new URLSearchParams();
-    if (q.trim()) params.set("q", q.trim());
-    if (status !== "any") params.set("status", status);
-    try {
-      const r = await apiFetch<AdminUser[]>(`/api/admin/users${params.toString() ? `?${params.toString()}` : ""}`, {
-        token: token ?? undefined,
-      });
-      setRows(r);
-    } catch (e: unknown) {
-      setRows([]);
-      setLoadError((e as { message?: string })?.message ?? "Could not load users.");
-    } finally {
-      setLoading(false);
-    }
+  const applyUsers = (r: UsersResult) => {
+    setRows(r.rows);
+    if (r.error) setLoadError(r.error);
   };
 
-  useEffect(() => { loadUsers(); }, [token, q, status, apiOk]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Manual reload (after saving a user). */
+  const loadUsers = async () => {
+    if (!apiOk) { setRows([]); return; }
+    setReloading(true);
+    setLoadError(null);
+    applyUsers(await fetchUsers(token, q, status));
+    setReloading(false);
+  };
+
+  // A new search/filter clears the previous error, as the old per-load reset did (adjusting state during render).
+  const [prevLoadKey, setPrevLoadKey] = useState(loadKey);
+  if (prevLoadKey !== loadKey) {
+    setPrevLoadKey(loadKey);
+    setLoadError(null);
+  }
+
+  useEffect(() => {
+    if (!apiOk) return;
+    void fetchUsers(token, q, status).then((r) => {
+      setRows(r.rows);
+      if (r.error) setLoadError(r.error);
+      setLoadedKey(loadKey);
+    });
+  }, [token, q, status, apiOk, loadKey]);
 
   const filtered = useMemo(() => {
     if (tab === "all") return rows;
     return rows.filter((u) => {
       if (tab === "buyers") return u.role === "buyer";
       if (tab === "sellers") return u.role === "owner" || u.role === "agent";
-      if (tab === "admins") return u.role === "admin";
+      if (tab === "admins") return u.role === "admin" || u.role === "sales";
       return true;
     });
   }, [rows, tab]);
@@ -269,7 +306,7 @@ export default function AdminUsersPage() {
     all: rows.length,
     buyers: rows.filter((u) => u.role === "buyer").length,
     sellers: rows.filter((u) => u.role === "owner" || u.role === "agent").length,
-    admins: rows.filter((u) => u.role === "admin").length,
+    admins: rows.filter((u) => u.role === "admin" || u.role === "sales").length,
   }), [rows]);
 
   const openEdit = (u: AdminUser) => {
@@ -335,16 +372,17 @@ export default function AdminUsersPage() {
             </div>
             <Input placeholder="Business name (optional)" value={form.businessName} onChange={(e) => setForm((p) => ({ ...p, businessName: e.target.value }))} />
             <div className="grid grid-cols-3 gap-3">
-              <Select value={form.role} onValueChange={(v) => setForm((p) => ({ ...p, role: v as any }))}>
+              <Select value={form.role} onValueChange={(v) => setForm((p) => ({ ...p, role: v as AdminUser["role"] }))}>
                 <SelectTrigger><SelectValue placeholder="Role" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="buyer">Buyer</SelectItem>
                   <SelectItem value="owner">Owner</SelectItem>
                   <SelectItem value="agent">Agent</SelectItem>
+                  <SelectItem value="sales">Sales</SelectItem>
                   <SelectItem value="admin">Admin</SelectItem>
                 </SelectContent>
               </Select>
-              <Select value={form.status} onValueChange={(v) => setForm((p) => ({ ...p, status: v as any }))}>
+              <Select value={form.status} onValueChange={(v) => setForm((p) => ({ ...p, status: v as AdminUser["status"] }))}>
                 <SelectTrigger><SelectValue placeholder="Status" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="active">Active</SelectItem>
@@ -352,7 +390,7 @@ export default function AdminUsersPage() {
                   <SelectItem value="blocked">Blocked</SelectItem>
                 </SelectContent>
               </Select>
-              <Select value={form.isVerified} onValueChange={(v) => setForm((p) => ({ ...p, isVerified: v as any }))}>
+              <Select value={form.isVerified} onValueChange={(v) => setForm((p) => ({ ...p, isVerified: v as "yes" | "no" }))}>
                 <SelectTrigger><SelectValue placeholder="Verified" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="yes">Verified</SelectItem>
@@ -439,7 +477,7 @@ export default function AdminUsersPage() {
                 { key: "all", label: "All Users", count: counts.all },
                 { key: "buyers", label: "Buyers", count: counts.buyers },
                 { key: "sellers", label: "Sellers & Agents", count: counts.sellers },
-                { key: "admins", label: "Admins", count: counts.admins },
+                { key: "admins", label: "Staff", count: counts.admins },
               ].map((t) => (
                 <TabsTrigger key={t.key} value={t.key} className="flex items-center gap-1.5 px-4">
                   {t.label}

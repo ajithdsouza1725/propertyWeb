@@ -53,5 +53,18 @@ public class UserEntity {
 
   @Column(name = "updated_at", nullable = false)
   public Instant updatedAt = Instant.now();
+
+  /** Login tokens issued before this moment are rejected. Set whenever the password changes. */
+  @Column(name = "tokens_valid_after")
+  public Instant tokensValidAfter;
+
+  /** Change the password and sign out every existing session. */
+  public void setPassword(String encodedHash) {
+    this.passwordHash = encodedHash;
+    // Tokens carry whole-second issue times, so round down: a token minted in this same second
+    // by the follow-up sign-in stays valid.
+    this.tokensValidAfter = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+    this.updatedAt = Instant.now();
+  }
 }
 

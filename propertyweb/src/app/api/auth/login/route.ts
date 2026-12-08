@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { forwardedIpHeaders } from "@/lib/forward-ip";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
 
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
     // Forward to Spring Boot
     const res = await fetch(`${API_BASE}/api/auth/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...forwardedIpHeaders(request) },
       body: JSON.stringify(body),
     });
 

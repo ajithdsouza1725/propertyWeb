@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, mediaAbsoluteUrl } from "@/lib/api";
 import { adminDashboardApiEnabled } from "@/lib/admin-dev";
 import { useAccessToken } from "@/lib/use-access-token";
-import { Home, Image, Star, MessageSquare, CheckCircle2, Eye } from "lucide-react";
+import { Home, Star, MessageSquare, CheckCircle2, Eye } from "lucide-react";
 
 function str(v: unknown): string {
   if (v == null) return "";
@@ -33,7 +33,8 @@ export default function AdminHomepagePage() {
 
   useEffect(() => {
     let mounted = true;
-    if (!apiOk) { setLoading(false); return; }
+    // Signed out: nothing to load (every control is disabled via !apiOk anyway).
+    if (!apiOk) return;
     apiFetch<Record<string, unknown>>("/api/admin/cms/homepage", { token: token ?? undefined })
       .then((m) => {
         if (!mounted) return;
@@ -183,7 +184,7 @@ export default function AdminHomepagePage() {
                   rows={2}
                   disabled={loading || !apiOk}
                 />
-                <p className="mt-1 text-[11px] text-muted-foreground">These properties appear in the "Featured" section on the homepage.</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">These properties appear in the &quot;Featured&quot; section on the homepage.</p>
               </div>
               <div>
                 <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">

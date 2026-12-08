@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,30 +10,87 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { SellerPropertyImagesField } from "@/components/seller/seller-property-images-field";
+import { ImageUploadField } from "@/components/seller/wizard/image-upload-field";
+import {
+  FACING_LABEL_KEYS,
+  FACING_VALUES,
+  LISTING_EXTRA_KEYS,
+  MAX_FLOOR_PLANS,
+  isAllowedVideoUrl,
+  listingExtrasFromStored,
+  listingExtrasPayload,
+  validateListingExtras,
+  type ListingExtrasInput,
+} from "@/components/seller/wizard/model";
+import { makeTranslate } from "@/lib/i18n/post-property";
 import { apiFetch, getApiErrorMessage } from "@/lib/api";
 
 import { usePublicCatalog } from "@/lib/use-public-catalog";
 import { useAccessToken } from "@/lib/use-access-token";
 
-const FURNISHING_OPTIONS = ["", "Unfurnished", "Semi-furnished", "Fully furnished"] as const;
+// Values must match what the database accepts; labels are what the seller sees.
+const FURNISHING_OPTIONS = [
+  { value: "unfurnished", label: "Unfurnished" },
+  { value: "semi-furnished", label: "Semi-furnished" },
+  { value: "furnished", label: "Fully furnished" },
+];
 const POSSESSION_OPTIONS = [
-  "",
-  "Ready to move",
-  "Under construction",
-  "Within 3 months",
-  "After 3 months",
-] as const;
+  { value: "ready", label: "Ready to move" },
+  { value: "under-construction", label: "Under construction" },
+];
 
-export default function SellerEditPropertyPage({ params }: { params: { id: string } }) {
+// The edit page is English-only; reuse the wizard's English strings for the shared uploader.
+const tEn = makeTranslate("en");
+
+const EMPTY_EXTRAS: ListingExtrasInput = {
+  facing: "",
+  ageYears: "",
+  maintenancePerMonth: "",
+  floorNumber: "",
+  totalFloors: "",
+  tourUrl: "",
+};
+// extraFields keys this page edits; any other stored key is sent back unchanged.
+const MANAGED_EXTRA_KEYS = new Set<string>([...LISTING_EXTRA_KEYS, "roadAccess", "surveyNo", "waterSource", "soilType"]);
+const digits = (v: string) => v.replace(/[^\d]/g, "");
+
+type SellerPropertyDetail = {
+  id: number;
+  slug?: string | null;
+  approvalStatus?: string | null;
+  purpose?: string | null;
+  propertyTypeSlug?: string | null;
+  title?: string | null;
+  description?: string | null;
+  city?: string | null;
+  localitySlug?: string | null;
+  addressLine?: string | null;
+  pincode?: string | number | null;
+  price?: number | null;
+  securityDeposit?: number | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  areaSqft?: number | null;
+  parkingCount?: number | null;
+  furnishingStatus?: string | null;
+  possessionStatus?: string | null;
+  extraFields?: Record<string, unknown> | null;
+  imageUrls?: unknown[] | null;
+  availableFrom?: string | null;
+  videoUrl?: string | null;
+  floorPlanUrls?: unknown[] | null;
+};
+
+export default function SellerEditPropertyPage() {
+  const params = useParams<{ id: string }>();
   const router = useRouter();
   const token = useAccessToken();
   const id = Number(params.id);
   const { localities, propertyTypes } = usePublicCatalog();
 
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<any | null>(null);
+  const [data, setData] = useState<SellerPropertyDetail | null>(null);
 
   const [purpose, setPurpose] = useState<"sell" | "rent">("sell");
   const [propertyTypeSlug, setPropertyTypeSlug] = useState<string>("");
@@ -56,17 +113,27 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
   const [furnishingStatus, setFurnishingStatus] = useState("");
   const [possessionStatus, setPossessionStatus] = useState("");
   const [imageUrls, setImageUrls] = useState<string[]>([]);
+  const [availableFrom, setAvailableFrom] = useState("");
+  const [videoUrl, setVideoUrl] = useState("");
+  const [floorPlanUrls, setFloorPlanUrls] = useState<string[]>([]);
+  const [listingExtras, setListingExtras] = useState<ListingExtrasInput>(EMPTY_EXTRAS);
+  const setExtra = (patch: Partial<ListingExtrasInput>) => setListingExtras((x) => ({ ...x, ...patch }));
+
+  // Loading is derived from the token + id of the last finished request.
+  const loadKey = `${token}|${id}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const loading = Number.isFinite(id) && loadedKey !== loadKey;
+  // A new load clears the previous error (adjusting state during render).
+  const [prevLoadKey, setPrevLoadKey] = useState(loadKey);
+  if (prevLoadKey !== loadKey) {
+    setPrevLoadKey(loadKey);
+    if (token && Number.isFinite(id)) setError(null);
+  }
 
   useEffect(() => {
     let mounted = true;
-    if (!token || !Number.isFinite(id)) {
-      setLoading(false);
-      setData(null);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    apiFetch<any>(`/api/seller/properties/${id}`, { token })
+    if (!token || !Number.isFinite(id)) return;
+    apiFetch<SellerPropertyDetail>(`/api/seller/properties/${id}`, { token })
       .then((r) => {
         if (!mounted) return;
         setData(r);
@@ -85,14 +152,21 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
         setAreaSqft(r.areaSqft != null ? String(r.areaSqft) : "");
         setParkingCount(r.parkingCount != null ? String(r.parkingCount) : "");
 
-        const extras = (r.extraFields ?? {}) as any;
+        const extras: Record<string, unknown> = r.extraFields ?? {};
         setLandRoadAccess(String(extras.roadAccess ?? ""));
         setLandSurveyNo(String(extras.surveyNo ?? ""));
         setAgriWaterSource(String(extras.waterSource ?? ""));
         setAgriSoilType(String(extras.soilType ?? ""));
+        setListingExtras(listingExtrasFromStored(extras));
         setFurnishingStatus(String(r.furnishingStatus ?? ""));
         setPossessionStatus(String(r.possessionStatus ?? ""));
         setImageUrls(Array.isArray(r.imageUrls) ? r.imageUrls.map((x: unknown) => String(x)) : []);
+        // "yyyy-MM-dd" for the date input (tolerates a full ISO timestamp).
+        setAvailableFrom(r.availableFrom ? String(r.availableFrom).slice(0, 10) : "");
+        setVideoUrl(String(r.videoUrl ?? ""));
+        setFloorPlanUrls(
+          Array.isArray(r.floorPlanUrls) ? r.floorPlanUrls.map((x: unknown) => String(x)).slice(0, MAX_FLOOR_PLANS) : []
+        );
       })
       .catch((e: unknown) => {
         if (!mounted) return;
@@ -101,12 +175,12 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
       })
       .finally(() => {
         if (!mounted) return;
-        setLoading(false);
+        setLoadedKey(loadKey);
       });
     return () => {
       mounted = false;
     };
-  }, [token, id]);
+  }, [token, id, loadKey]);
 
   const allowedTypes =
     purpose === "rent"
@@ -117,26 +191,35 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
   const typeSlug = String(ptSlug ?? "").toLowerCase();
 
   const isApproved = String(data?.approvalStatus ?? "").toLowerCase() === "approved";
+  const showListingExtras = typeSlug === "residential" || typeSlug === "commercial";
+  const extrasErrors = useMemo(
+    () => (showListingExtras ? validateListingExtras(listingExtras) : {}),
+    [showListingExtras, listingExtras]
+  );
   const majorFieldsLocked = isApproved;
 
   const furnishingSelectOptions = useMemo(() => {
-    const base = FURNISHING_OPTIONS.filter(Boolean) as string[];
     const t = furnishingStatus.trim();
-    if (!t) return base;
-    return base.includes(t) ? base : [t, ...base];
+    if (!t || FURNISHING_OPTIONS.some((o) => o.value === t)) return FURNISHING_OPTIONS;
+    return [{ value: t, label: t }, ...FURNISHING_OPTIONS];
   }, [furnishingStatus]);
 
   const possessionSelectOptions = useMemo(() => {
-    const base = POSSESSION_OPTIONS.filter(Boolean) as string[];
     const t = possessionStatus.trim();
-    if (!t) return base;
-    return base.includes(t) ? base : [t, ...base];
+    if (!t || POSSESSION_OPTIONS.some((o) => o.value === t)) return POSSESSION_OPTIONS;
+    return [{ value: t, label: t }, ...POSSESSION_OPTIONS];
   }, [possessionStatus]);
 
   const validation = useMemo(() => {
     const errs: string[] = [];
     if (!token) errs.push("Please login to edit.");
     if (!title.trim()) errs.push("Title is required.");
+    if (videoUrl.trim() && !isAllowedVideoUrl(videoUrl)) errs.push("Video link must be an https YouTube or Vimeo link.");
+    if (availableFrom && !/^\d{4}-\d{2}-\d{2}$/.test(availableFrom)) errs.push("Available-from date is not valid.");
+    if (extrasErrors.ageYears) errs.push("Age of property must be 0–99 years (0 = new construction).");
+    if (extrasErrors.totalFloors) errs.push("Total floors must be 1–200.");
+    if (extrasErrors.floorNumber) errs.push("Floor number cannot be above the total floors.");
+    if (extrasErrors.tourUrl) errs.push("3D tour link must be a full https:// link.");
     if (isApproved) {
       return { ok: errs.length === 0, errs };
     }
@@ -187,6 +270,9 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
     agriWaterSource,
     agriSoilType,
     isApproved,
+    videoUrl,
+    availableFrom,
+    extrasErrors,
   ]);
 
   return (
@@ -196,7 +282,7 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
           <h1 className="text-2xl font-semibold tracking-tight">Edit property</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {isApproved
-              ? "Live listing: update title, description, furnishing, possession, and photos without losing approval. Price, location, or layout changes need admin review."
+              ? "Live listing: update title, description, furnishing, possession, available-from date and photos without losing approval. Price, location, layout, video link or floor plan changes need admin review."
               : "Structural changes send the listing back to admin for approval."}
           </p>
         </div>
@@ -248,7 +334,7 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
                   <div className="text-xs font-medium text-muted-foreground">Purpose</div>
                   <Select
                     value={purpose}
-                    onValueChange={(v) => setPurpose(v as any)}
+                    onValueChange={(v) => setPurpose(v as "sell" | "rent")}
                     disabled={majorFieldsLocked}
                   >
                     <SelectTrigger className="h-11">
@@ -340,8 +426,8 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
                     <SelectContent>
                       <SelectItem value="__none__">Not specified</SelectItem>
                       {furnishingSelectOptions.map((opt) => (
-                        <SelectItem key={opt} value={opt}>
-                          {opt}
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -359,14 +445,29 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
                     <SelectContent>
                       <SelectItem value="__none__">Not specified</SelectItem>
                       {possessionSelectOptions.map((opt) => (
-                        <SelectItem key={opt} value={opt}>
-                          {opt}
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
+
+              {purpose === "rent" ? (
+                <div className="grid gap-2 sm:max-w-xs">
+                  <label htmlFor="edit-available-from" className="text-xs font-medium text-muted-foreground">
+                    Available from (optional)
+                  </label>
+                  <Input
+                    id="edit-available-from"
+                    type="date"
+                    className="h-11"
+                    value={availableFrom}
+                    onChange={(e) => setAvailableFrom(e.target.value)}
+                  />
+                </div>
+              ) : null}
 
               <Separator />
 
@@ -514,6 +615,127 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
                 </div>
               ) : null}
 
+              {showListingExtras ? (
+                <div className="grid gap-4">
+                  <div>
+                    <div className="text-sm font-medium">More details buyers ask about</div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      All optional.
+                      {isApproved ? " Changing these sends this live listing back to admin review." : ""}
+                    </p>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-2">
+                      <label htmlFor="edit-facing" className="text-xs font-medium text-muted-foreground">
+                        {tEn("facingLabel")}
+                      </label>
+                      <Select
+                        value={listingExtras.facing || "__none__"}
+                        onValueChange={(v) => setExtra({ facing: v === "__none__" ? "" : v })}
+                      >
+                        <SelectTrigger id="edit-facing" className="h-11">
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">Not specified</SelectItem>
+                          {FACING_VALUES.map((v) => (
+                            <SelectItem key={v} value={v}>
+                              {tEn(FACING_LABEL_KEYS[v])}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid gap-2">
+                      <label htmlFor="edit-age" className="text-xs font-medium text-muted-foreground">
+                        {tEn("ageLabel")}
+                      </label>
+                      <Input
+                        id="edit-age"
+                        className="h-11"
+                        inputMode="numeric"
+                        maxLength={2}
+                        value={listingExtras.ageYears}
+                        onChange={(e) => setExtra({ ageYears: digits(e.target.value) })}
+                        aria-describedby="edit-age-hint"
+                        aria-invalid={extrasErrors.ageYears ? true : undefined}
+                      />
+                      <p id="edit-age-hint" className="text-xs text-muted-foreground">
+                        {tEn("ageHint")}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="grid content-start gap-2">
+                      <label htmlFor="edit-maintenance" className="text-xs font-medium text-muted-foreground">
+                        {tEn("maintenanceLabel")}
+                      </label>
+                      <Input
+                        id="edit-maintenance"
+                        className="h-11"
+                        inputMode="numeric"
+                        maxLength={7}
+                        placeholder={tEn("maintenancePlaceholder")}
+                        value={listingExtras.maintenancePerMonth}
+                        onChange={(e) => setExtra({ maintenancePerMonth: digits(e.target.value) })}
+                      />
+                    </div>
+                    <div className="grid content-start gap-2">
+                      <label htmlFor="edit-floor" className="text-xs font-medium text-muted-foreground">
+                        {tEn("floorNumberLabel")}
+                      </label>
+                      <Input
+                        id="edit-floor"
+                        className="h-11"
+                        inputMode="numeric"
+                        maxLength={3}
+                        value={listingExtras.floorNumber}
+                        onChange={(e) => setExtra({ floorNumber: digits(e.target.value) })}
+                        aria-describedby="edit-floor-hint"
+                        aria-invalid={extrasErrors.floorNumber ? true : undefined}
+                      />
+                      <p id="edit-floor-hint" className="text-xs text-muted-foreground">
+                        {tEn("floorNumberHint")}
+                      </p>
+                    </div>
+                    <div className="grid content-start gap-2">
+                      <label htmlFor="edit-total-floors" className="text-xs font-medium text-muted-foreground">
+                        {tEn("totalFloorsLabel")}
+                      </label>
+                      <Input
+                        id="edit-total-floors"
+                        className="h-11"
+                        inputMode="numeric"
+                        maxLength={3}
+                        value={listingExtras.totalFloors}
+                        onChange={(e) => setExtra({ totalFloors: digits(e.target.value) })}
+                        aria-invalid={extrasErrors.totalFloors ? true : undefined}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-2">
+                    <label htmlFor="edit-tour-url" className="text-xs font-medium text-muted-foreground">
+                      {tEn("tourLabel")}
+                    </label>
+                    <Input
+                      id="edit-tour-url"
+                      type="url"
+                      inputMode="url"
+                      className="h-11"
+                      maxLength={500}
+                      placeholder={tEn("tourPlaceholder")}
+                      value={listingExtras.tourUrl}
+                      onChange={(e) => setExtra({ tourUrl: e.target.value })}
+                      aria-describedby="edit-tour-url-hint"
+                      aria-invalid={extrasErrors.tourUrl ? true : undefined}
+                    />
+                    <p id="edit-tour-url-hint" className="text-xs text-muted-foreground">
+                      {tEn("tourHint")}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
               <Separator />
 
               <SellerPropertyImagesField
@@ -522,6 +744,51 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
                 imageUrls={imageUrls}
                 onChange={setImageUrls}
               />
+
+              <div className="grid gap-2">
+                <label htmlFor="edit-video-url" className="text-xs font-medium text-muted-foreground">
+                  Video tour link (optional)
+                </label>
+                <Input
+                  id="edit-video-url"
+                  type="url"
+                  inputMode="url"
+                  className="h-11"
+                  placeholder="https://www.youtube.com/watch?v=…"
+                  value={videoUrl}
+                  onChange={(e) => setVideoUrl(e.target.value)}
+                  aria-describedby="edit-video-url-hint"
+                />
+                <p id="edit-video-url-hint" className="text-xs text-muted-foreground">
+                  A YouTube or Vimeo link.
+                  {isApproved ? " Changing the video link sends this live listing back to admin review." : ""}
+                </p>
+              </div>
+
+              <div className="grid gap-2">
+                <div className="text-xs font-medium text-muted-foreground">Floor plans (optional)</div>
+                <p id="edit-floorplans-hint" className="text-xs text-muted-foreground">
+                  Up to {MAX_FLOOR_PLANS} images. Saved when you click Save changes.
+                  {isApproved ? " Changing floor plans sends this live listing back to admin review." : ""}
+                </p>
+                <ImageUploadField
+                  name="edit-floor-plans"
+                  token={token}
+                  urls={floorPlanUrls}
+                  onChange={setFloorPlanUrls}
+                  max={MAX_FLOOR_PLANS}
+                  describedBy="edit-floorplans-hint"
+                  labels={{
+                    add: tEn("addFloorPlans"),
+                    uploading: tEn("uploading"),
+                    empty: tEn("noFloorPlans"),
+                    alt: (n) => tEn("floorPlanAlt", { n }),
+                    remove: (n) => tEn("removeItem", { item: tEn("floorPlanAlt", { n }) }),
+                    limit: tEn("floorPlansLimit", { max: MAX_FLOOR_PLANS }),
+                    uploadFailed: tEn("uploadFailed"),
+                  }}
+                />
+              </div>
 
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
                 <Button variant="outline" asChild>
@@ -559,13 +826,24 @@ export default function SellerEditPropertyPage({ params }: { params: { id: strin
                           parkingCount: parkingCount ? Number(parkingCount) : null,
                           furnishingStatus: furnishingStatus.trim() || null,
                           possessionStatus: possessionStatus.trim() || null,
+                          // PUT is full-replace: always send the current values or they get cleared.
+                          availableFrom: availableFrom || null,
+                          videoUrl: videoUrl.trim() || null,
+                          floorPlanUrls: floorPlanUrls.length
+                            ? floorPlanUrls.filter((u) => !imageUrls.includes(u)).slice(0, MAX_FLOOR_PLANS)
+                            : null,
                           extraFields: {
+                            // Keys this page does not edit are kept as stored.
+                            ...Object.fromEntries(
+                              Object.entries(data?.extraFields ?? {}).filter(([k]) => !MANAGED_EXTRA_KEYS.has(k))
+                            ),
                             ...(typeSlug === "land"
                               ? { roadAccess: landRoadAccess.trim(), surveyNo: landSurveyNo.trim() }
                               : {}),
                             ...(typeSlug === "agricultural-land"
                               ? { waterSource: agriWaterSource.trim(), soilType: agriSoilType.trim() }
                               : {}),
+                            ...(showListingExtras ? listingExtrasPayload(listingExtras) : {}),
                           },
                         },
                       });

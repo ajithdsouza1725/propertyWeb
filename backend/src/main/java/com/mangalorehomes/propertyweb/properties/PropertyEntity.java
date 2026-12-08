@@ -18,10 +18,13 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "properties")
+// Soft delete: removed listings vanish from every query but keep their enquiries and history.
+@SQLRestriction("deleted_at is null")
 public class PropertyEntity {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -135,5 +138,149 @@ public class PropertyEntity {
 
   @Column(name = "updated_at", nullable = false)
   public Instant updatedAt = Instant.now();
-}
 
+  @Column(name = "deleted_at")
+  public Instant deletedAt;
+
+  @Column(name = "expiry_reminded_at")
+  public Instant expiryRemindedAt;
+
+  /** Public reference like RR-2026-0042. Assigned by the database default on insert (V19). */
+  @org.hibernate.annotations.Generated(event = org.hibernate.generator.EventType.INSERT)
+  @Column(name = "listing_code", insertable = false, updatable = false)
+  public String listingCode;
+
+  /** When an admin last marked the listing verified (null = not verified). */
+  @Column(name = "verified_at")
+  public Instant verifiedAt;
+
+  /** Admin user id that verified it. Scalar on purpose (no lazy association). */
+  @Column(name = "verified_by")
+  public Long verifiedBy;
+
+  /** Document checklist: doc key to checked. Keys in {@link #VERIFICATION_DOC_KEYS}. */
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "verification_docs")
+  public Map<String, Object> verificationDocs;
+
+  /** Internal admin notes; never exposed publicly. */
+  @Column(name = "verification_notes")
+  public String verificationNotes;
+
+  @Column(name = "available_from")
+  public java.time.LocalDate availableFrom;
+
+  @Column(name = "video_url")
+  public String videoUrl;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "floor_plan_urls")
+  public java.util.List<String> floorPlanUrls;
+
+  public static final java.util.List<String> VERIFICATION_DOC_KEYS =
+      java.util.List.of(
+          "title_deed",
+          "khata",
+          "encumbrance_certificate",
+          "tax_receipts",
+          "building_approval",
+          "site_visit_done");
+
+  /** Verified badge is shown only while both the flag and the stamp are set. */
+  public boolean hasVerificationRecord() {
+    return isVerified && verifiedAt != null;
+  }
+
+  /** Content changed by the seller: drop the verified flag and stamp, keep the doc checklist. */
+  public void clearVerification() {
+    this.isVerified = false;
+    this.verifiedAt = null;
+    this.verifiedBy = null;
+  }
+
+  /** Only the checked doc keys, in canonical order. */
+  public java.util.List<String> checkedVerificationDocs() {
+    if (verificationDocs == null) return java.util.List.of();
+    return VERIFICATION_DOC_KEYS.stream()
+        .filter(k -> Boolean.TRUE.equals(verificationDocs.get(k)))
+        .toList();
+  }
+
+  /**
+   * Accepts only https YouTube / Vimeo links and returns them trimmed; null/blank gives null.
+   * Throws IllegalArgumentException (400) for anything else.
+   */
+  public static String normalizeVideoUrl(String v) {
+    if (v == null || v.isBlank()) return null;
+    var t = v.trim();
+    if (t.length() > 500) throw new IllegalArgumentException("Video link is too long.");
+    java.net.URI uri;
+    try {
+      uri = new java.net.URI(t);
+    } catch (java.net.URISyntaxException e) {
+      throw new IllegalArgumentException("Video link must be a valid https YouTube or Vimeo URL.");
+    }
+    var host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.ROOT);
+    if (host.startsWith("www.")) host = host.substring(4);
+    if (host.startsWith("m.")) host = host.substring(2);
+    boolean allowedHost =
+        host.equals("youtube.com")
+            || host.equals("youtu.be")
+            || host.equals("youtube-nocookie.com")
+            || host.equals("vimeo.com")
+            || host.equals("player.vimeo.com");
+    if (!"https".equalsIgnoreCase(uri.getScheme()) || !allowedHost) {
+      throw new IllegalArgumentException("Video link must be an https YouTube or Vimeo URL.");
+    }
+    if (videoEmbedId(t) == null) {
+      throw new IllegalArgumentException("Could not find the video in that YouTube or Vimeo link.");
+    }
+    return t;
+  }
+
+  private static final java.util.regex.Pattern YT_ID =
+      java.util.regex.Pattern.compile(
+          "^https://(?:www\\.|m\\.)?(?:youtube\\.com/(?:watch\\?(?:.*&)?v=|shorts/|embed/|live/|v/)|youtu\\.be/|youtube-nocookie\\.com/embed/)([A-Za-z0-9_-]{11})(?:[?&#/].*)?$",
+          java.util.regex.Pattern.CASE_INSENSITIVE);
+  private static final java.util.regex.Pattern VIMEO_ID =
+      java.util.regex.Pattern.compile(
+          "^https://(?:www\\.)?(?:player\\.)?vimeo\\.com/(?:video/|channels/[^/]+/|groups/[^/]+/videos/)?(\\d{6,12})(?:[?&#/].*)?$",
+          java.util.regex.Pattern.CASE_INSENSITIVE);
+
+  /** "youtube:<id>" or "vimeo:<id>", or null when the link is not recognised. */
+  public static String videoEmbedId(String url) {
+    if (url == null) return null;
+    var yt = YT_ID.matcher(url.trim());
+    if (yt.matches()) return "youtube:" + yt.group(1);
+    var vm = VIMEO_ID.matcher(url.trim());
+    if (vm.matches()) return "vimeo:" + vm.group(1);
+    return null;
+  }
+
+  /** Remove from the site without losing enquiries, views or history. */
+  public void softDelete() {
+    this.deletedAt = Instant.now();
+    this.listingStatus = ListingStatus.inactive;
+    this.isFeatured = false;
+    this.updatedAt = Instant.now();
+  }
+
+  /** Maps form labels ("Semi-furnished", "Fully furnished") to the stored values. */
+  public static String normalizeFurnishing(String v) {
+    if (v == null || v.isBlank()) return null;
+    var t = v.trim().toLowerCase(java.util.Locale.ROOT);
+    if (t.contains("semi")) return "semi-furnished";
+    if (t.contains("unfurnish")) return "unfurnished";
+    if (t.contains("furnish")) return "furnished";
+    throw new IllegalArgumentException("Furnishing must be furnished, semi-furnished or unfurnished.");
+  }
+
+  /** Maps form labels ("Ready to move", "Under construction") to the stored values. */
+  public static String normalizePossession(String v) {
+    if (v == null || v.isBlank()) return null;
+    var t = v.trim().toLowerCase(java.util.Locale.ROOT);
+    if (t.startsWith("ready")) return "ready";
+    if (t.contains("under") || t.contains("construction") || t.contains("month")) return "under-construction";
+    throw new IllegalArgumentException("Possession must be ready or under construction.");
+  }
+}

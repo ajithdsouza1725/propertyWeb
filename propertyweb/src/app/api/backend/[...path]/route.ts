@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+import { forwardedIpHeaders } from "@/lib/forward-ip";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
+const ALLOWED_PREFIX = /^\/api\/(public|account|seller|sales|admin|auth)\//;
 
 /**
  * Generic backend proxy. Client-side fetch calls to `/api/backend/...`
@@ -16,31 +18,29 @@ async function proxy(
   // path array already contains "api/..." from the client URL
   // e.g. /api/backend/api/seller/uploads → path = ["api","seller","uploads"]
   const backendPath = `/${path.join("/")}`;
+  // Only forward the API areas the site uses. Anything else (e.g. /actuator) is not reachable
+  // through the browser-facing proxy, and ".." segments are refused outright.
+  if (!ALLOWED_PREFIX.test(backendPath) || path.some((seg) => seg === ".." || seg === ".")) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   const url = new URL(request.url);
   const query = url.search; // includes leading ?
 
   const cookieStore = await cookies();
   const token = cookieStore.get("mh_token")?.value;
 
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...forwardedIpHeaders(request) };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  // Forward content-type
+  // Forward content-type unchanged. For uploads it carries the multipart boundary, which the
+  // server needs to find the file part (dropping it made every photo upload fail).
   const contentType = request.headers.get("content-type");
-  if (contentType && !contentType.includes("multipart")) {
-    headers["Content-Type"] = contentType;
-  }
+  if (contentType) headers["Content-Type"] = contentType;
 
-  // Build body
+  // Build body: raw bytes for uploads, text for JSON.
   let body: BodyInit | undefined;
   if (request.method !== "GET" && request.method !== "HEAD") {
-    if (contentType?.includes("multipart")) {
-      // Forward raw form data
-      body = await request.blob();
-      // Let fetch set the content-type with boundary
-    } else {
-      body = await request.text();
-    }
+    body = contentType?.includes("multipart") ? await request.arrayBuffer() : await request.text();
   }
 
   try {

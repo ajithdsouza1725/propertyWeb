@@ -51,8 +51,8 @@ public class AuthService {
     } catch (Exception e) {
       throw new IllegalArgumentException("Invalid role. Use buyer/owner/agent.");
     }
-    if (role == UserRole.admin) {
-      throw new IllegalArgumentException("Admin signup is disabled.");
+    if (role == UserRole.admin || role == UserRole.sales) {
+      throw new IllegalArgumentException("Staff accounts are created by the admin.");
     }
 
     var u = new UserEntity();

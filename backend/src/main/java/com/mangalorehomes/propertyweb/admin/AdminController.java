@@ -6,6 +6,7 @@ import com.mangalorehomes.propertyweb.notifications.MailNotificationService;
 import com.mangalorehomes.propertyweb.properties.ApprovalStatus;
 import com.mangalorehomes.propertyweb.properties.PropertyImageRepository;
 import com.mangalorehomes.propertyweb.properties.PropertyRepository;
+import com.mangalorehomes.propertyweb.properties.PropertyEntity;
 import com.mangalorehomes.propertyweb.security.UserRole;
 import com.mangalorehomes.propertyweb.users.UserRepository;
 import com.mangalorehomes.propertyweb.enquiries.EnquiryRepository;
@@ -65,7 +66,8 @@ public class AdminController {
 
   @GetMapping("/properties")
   @Transactional(readOnly = true)
-  public List<?> properties(@RequestParam(required = false) String status) {
+  public List<?> properties(
+      @RequestParam(required = false) String status, @RequestParam(required = false) String q) {
     var all = properties.findAll();
     var filtered =
         (status == null || status.isBlank())
@@ -73,6 +75,20 @@ public class AdminController {
             : all.stream()
                 .filter(p -> p.approvalStatus.name().equalsIgnoreCase(status.trim()))
                 .toList();
+    if (q != null && !q.isBlank()) {
+      var needle = q.trim().toLowerCase(java.util.Locale.ROOT);
+      filtered =
+          filtered.stream()
+              .filter(
+                  p ->
+                      contains(p.listingCode, needle)
+                          || contains(p.title, needle)
+                          || contains(p.slug, needle)
+                          || (p.locality != null && contains(p.locality.name, needle))
+                          || (p.user != null
+                              && (contains(p.user.fullName, needle) || contains(p.user.email, needle))))
+              .toList();
+    }
 
     return filtered.stream()
         .map(
@@ -95,6 +111,10 @@ public class AdminController {
               m.put("isFeatured", p.isFeatured);
               m.put("rejectionReason", p.rejectionReason);
               m.put("createdAt", p.createdAt);
+              m.put("listingCode", p.listingCode);
+              m.put("isVerified", p.hasVerificationRecord());
+              m.put("verifiedAt", p.hasVerificationRecord() ? p.verifiedAt : null);
+              m.put("availableFrom", p.availableFrom);
               // Seller info
               m.put("sellerId", p.user == null ? null : p.user.id);
               m.put("sellerName", p.user == null ? null : p.user.fullName);
@@ -149,7 +169,16 @@ public class AdminController {
     m.put("listingStatus", p.listingStatus == null ? null : p.listingStatus.name());
     m.put("rejectionReason", p.rejectionReason);
     m.put("isFeatured", p.isFeatured);
-    m.put("isVerified", p.isVerified);
+    m.put("isVerified", p.hasVerificationRecord());
+    m.put("listingCode", p.listingCode);
+    m.put("availableFrom", p.availableFrom);
+    m.put("videoUrl", p.videoUrl);
+    m.put("floorPlanUrls", p.floorPlanUrls == null ? List.of() : p.floorPlanUrls);
+    m.put("verifiedAt", p.hasVerificationRecord() ? p.verifiedAt : null);
+    m.put("verifiedByName", p.hasVerificationRecord() ? verifierName(p.verifiedBy) : null);
+    // Admin sees the full checklist (every key, true/false) and internal notes.
+    m.put("verificationDocs", fullChecklist(p));
+    m.put("verificationNotes", p.verificationNotes);
     m.put("viewsCount", p.viewsCount);
     m.put("createdAt", p.createdAt);
     m.put("updatedAt", p.updatedAt);
@@ -259,10 +288,19 @@ public class AdminController {
     if (body.containsKey("addressLine")) p.addressLine = str(body.get("addressLine"));
     if (body.containsKey("city")) p.city = str(body.get("city"));
     if (body.containsKey("pincode")) p.pincode = str(body.get("pincode"));
-    if (body.containsKey("furnishingStatus")) p.furnishingStatus = str(body.get("furnishingStatus"));
-    if (body.containsKey("possessionStatus")) p.possessionStatus = str(body.get("possessionStatus"));
+    if (body.containsKey("furnishingStatus")) p.furnishingStatus = PropertyEntity.normalizeFurnishing(str(body.get("furnishingStatus")));
+    if (body.containsKey("possessionStatus")) p.possessionStatus = PropertyEntity.normalizePossession(str(body.get("possessionStatus")));
     if (body.containsKey("isFeatured")) p.isFeatured = Boolean.TRUE.equals(body.get("isFeatured"));
-    if (body.containsKey("isVerified")) p.isVerified = Boolean.TRUE.equals(body.get("isVerified"));
+    if (body.containsKey("isVerified") && !Boolean.TRUE.equals(body.get("isVerified"))) p.clearVerification();
+    if (body.containsKey("availableFrom")) {
+      var raw = str(body.get("availableFrom"));
+      try {
+        p.availableFrom = raw == null || raw.isBlank() ? null : java.time.LocalDate.parse(raw);
+      } catch (java.time.format.DateTimeParseException e) {
+        throw new IllegalArgumentException("Available from must be a date like 2026-12-31.");
+      }
+    }
+    if (body.containsKey("videoUrl")) p.videoUrl = PropertyEntity.normalizeVideoUrl(str(body.get("videoUrl")));
     if (body.containsKey("propertyTypeId")) {
       var typeId = longVal(body.get("propertyTypeId"));
       if (typeId != null) p.propertyType = propertyTypes.findById(typeId).orElse(p.propertyType);
@@ -277,6 +315,75 @@ public class AdminController {
     return Map.of("id", p.id, "updated", true);
   }
 
+  // ── Verification record ───────────────────────────────────────────────
+
+  public record VerificationRequest(Map<String, Object> docs, String notes, Boolean verified) {}
+
+  @PostMapping("/properties/{id}/verification")
+  @Transactional
+  public Object verification(
+      @PathVariable Long id,
+      @RequestBody VerificationRequest req,
+      @org.springframework.security.core.annotation.AuthenticationPrincipal
+          com.mangalorehomes.propertyweb.security.SecurityUser principal) {
+    var p = properties.findById(id).orElseThrow(() -> new IllegalArgumentException("Not found"));
+    var docs = new LinkedHashMap<String, Object>();
+    for (var k : PropertyEntity.VERIFICATION_DOC_KEYS) {
+      docs.put(k, req.docs() != null && Boolean.TRUE.equals(req.docs().get(k)));
+    }
+    if (req.docs() != null) {
+      for (var k : req.docs().keySet()) {
+        if (!PropertyEntity.VERIFICATION_DOC_KEYS.contains(k)) {
+          throw new IllegalArgumentException("Unknown verification document: " + k);
+        }
+      }
+    }
+    var notes = req.notes() == null ? null : req.notes().trim();
+    if (notes != null && notes.length() > 4000) throw new IllegalArgumentException("Notes are too long.");
+    p.verificationDocs = docs;
+    p.verificationNotes = notes == null || notes.isEmpty() ? null : notes;
+    if (Boolean.TRUE.equals(req.verified())) {
+      if (p.approvalStatus != ApprovalStatus.approved) {
+        throw new IllegalArgumentException("Approve the listing before marking it verified.");
+      }
+      if (docs.values().stream().noneMatch(Boolean.TRUE::equals)) {
+        throw new IllegalArgumentException("Tick at least one checked document before marking verified.");
+      }
+      p.isVerified = true;
+      p.verifiedAt = Instant.now();
+      p.verifiedBy = principal == null ? null : principal.id();
+    } else if (Boolean.FALSE.equals(req.verified())) {
+      p.clearVerification();
+    }
+    p.updatedAt = Instant.now();
+    properties.save(p);
+    var m = new LinkedHashMap<String, Object>();
+    m.put("id", p.id);
+    m.put("isVerified", p.hasVerificationRecord());
+    m.put("verifiedAt", p.hasVerificationRecord() ? p.verifiedAt : null);
+    m.put("verifiedByName", p.hasVerificationRecord() ? verifierName(p.verifiedBy) : null);
+    m.put("verificationDocs", fullChecklist(p));
+    m.put("verificationNotes", p.verificationNotes);
+    return m;
+  }
+
+  private String verifierName(Long userId) {
+    if (userId == null) return null;
+    return users.findById(userId).map(u -> u.fullName).orElse(null);
+  }
+
+  private static Map<String, Boolean> fullChecklist(PropertyEntity p) {
+    var out = new LinkedHashMap<String, Boolean>();
+    for (var k : PropertyEntity.VERIFICATION_DOC_KEYS) {
+      out.put(k, p.verificationDocs != null && Boolean.TRUE.equals(p.verificationDocs.get(k)));
+    }
+    return out;
+  }
+
+  private static boolean contains(String hay, String needle) {
+    return hay != null && hay.toLowerCase(java.util.Locale.ROOT).contains(needle);
+  }
+
   // ── Admin toggle featured ─────────────────────────────────────────────
 
   @PostMapping("/properties/{id}/featured")
@@ -288,16 +395,14 @@ public class AdminController {
     return Map.of("id", p.id, "isFeatured", p.isFeatured);
   }
 
-  // ── Admin delete property (hard delete — use with caution) ────────────
+  // ── Admin delete property (soft delete: enquiries and history are kept) ──
 
   @DeleteMapping("/properties/{id}")
   public Object deleteProperty(@PathVariable Long id) {
     var p = properties.findById(id).orElseThrow(() -> new IllegalArgumentException("Not found"));
-    // Delete images first (FK constraint)
-    propertyImages.deleteAllByPropertyId(p.id);
-    // Delete enquiries linked to this property
-    enquiries.deleteAllByPropertyId(p.id);
-    properties.delete(p);
+    if (p.deletedAt != null) throw new IllegalArgumentException("Not found");
+    p.softDelete();
+    properties.save(p);
     return Map.of("id", id, "deleted", true);
   }
 

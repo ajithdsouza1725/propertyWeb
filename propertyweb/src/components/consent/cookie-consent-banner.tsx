@@ -1,9 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { COOKIE_CONSENT_STORAGE_KEY, type CookieConsentChoice } from "@/lib/cookie-consent";
+import {
+  COOKIE_CONSENT_EVENT,
+  COOKIE_CONSENT_STORAGE_KEY,
+  metaPixelId,
+  type CookieConsentChoice,
+} from "@/lib/cookie-consent";
 
 function pushConsent(choice: CookieConsentChoice) {
   const w = typeof window !== "undefined" ? window : undefined;
@@ -32,25 +37,28 @@ function pushConsent(choice: CookieConsentChoice) {
   });
 }
 
+const noopSubscribe = () => () => {};
+
+function readHasStoredChoice(): boolean {
+  try {
+    return !!localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Shown on first visit when AdSense is enabled. Stores choice in localStorage and updates Consent Mode.
+ * Shown on first visit when AdSense, Google Analytics or the Meta Pixel is enabled. Stores choice in localStorage and updates Consent Mode.
  */
 export function CookieConsentBanner() {
   const adsClient = process.env.NEXT_PUBLIC_ADSENSE_CLIENT?.trim();
-  const [hydrated, setHydrated] = useState(false);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (!adsClient?.startsWith("ca-pub-")) return;
-    setHydrated(true);
-    try {
-      if (!localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY)) {
-        setVisible(true);
-      }
-    } catch {
-      setVisible(true);
-    }
-  }, [adsClient]);
+  // Ask for consent whenever AdSense or Google Analytics is configured.
+  const pixel = !!metaPixelId();
+  const needsConsent = !!adsClient?.startsWith("ca-pub-") || !!process.env.NEXT_PUBLIC_GA_ID?.trim() || pixel;
+  // Stored choice is read on the client only; during SSR / hydration treat it as "already chosen" (hidden).
+  const hasStoredChoice = useSyncExternalStore(noopSubscribe, readHasStoredChoice, () => true);
+  const [dismissed, setDismissed] = useState(false);
+  const visible = !hasStoredChoice && !dismissed;
 
   const dismiss = useCallback((choice: CookieConsentChoice) => {
     try {
@@ -59,10 +67,13 @@ export function CookieConsentBanner() {
       // ignore
     }
     pushConsent(choice);
-    setVisible(false);
+    if (choice === "rejected") window.fbq?.("consent", "revoke");
+    // Lets the Meta Pixel (and anything else gated on consent) react without a reload.
+    window.dispatchEvent(new Event(COOKIE_CONSENT_EVENT));
+    setDismissed(true);
   }, []);
 
-  if (!hydrated || !adsClient?.startsWith("ca-pub-") || !visible) {
+  if (!needsConsent || !visible) {
     return null;
   }
 
@@ -79,7 +90,8 @@ export function CookieConsentBanner() {
             Cookies &amp; ads
           </p>
           <p id="cookie-consent-desc" className="mt-1">
-            We use cookies and similar technologies for Google AdSense (and related measurement). Essential cookies
+            We use cookies and similar technologies for Google AdSense and analytics
+            {pixel ? " and the Meta (Facebook) Pixel" : ""} (and related measurement). Essential cookies
             keep the site working. You can accept optional cookies for personalised ads and analytics, or reject
             non-essential cookies. See our{" "}
             <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground">

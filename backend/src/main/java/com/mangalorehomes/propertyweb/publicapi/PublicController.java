@@ -44,6 +44,7 @@ public class PublicController {
   private final BannerRepository banners;
   private final TestimonialRepository testimonials;
   private final SeoPageRepository seoPages;
+  private final SummaryAssembler summaries;
 
   public PublicController(
       PropertyRepository properties,
@@ -54,7 +55,8 @@ public class PublicController {
       SavedPropertyRepository saved,
       BannerRepository banners,
       TestimonialRepository testimonials,
-      SeoPageRepository seoPages) {
+      SeoPageRepository seoPages,
+      SummaryAssembler summaries) {
     this.properties = properties;
     this.localities = localities;
     this.types = types;
@@ -64,6 +66,7 @@ public class PublicController {
     this.banners = banners;
     this.testimonials = testimonials;
     this.seoPages = seoPages;
+    this.summaries = summaries;
   }
 
   @GetMapping("/property-types")
@@ -133,7 +136,7 @@ public class PublicController {
             maxAreaSqft,
             pageable);
 
-    var content = rows.getContent().stream().map(this::toSummary).toList();
+    var content = summaries.toSummaries(rows.getContent());
 
     return new PageResponse<>(
         content,
@@ -154,10 +157,22 @@ public class PublicController {
       @AuthenticationPrincipal SecurityUser principal,
       jakarta.servlet.http.HttpServletRequest httpReq) {
     var p = properties.findBySlug(slug).orElseThrow(() -> new IllegalArgumentException("Not found"));
+    // Public visitors only see approved listings that are live, sold or rented (sold/rented
+    // pages keep their SEO value). Pending, rejected, inactive and expired listings are visible
+    // only to their owner and admins, as a preview.
+    boolean publiclyVisible =
+        p.approvalStatus == ApprovalStatus.approved
+            && (p.listingStatus == ListingStatus.active
+                || p.listingStatus == ListingStatus.sold
+                || p.listingStatus == ListingStatus.rented);
+    boolean canPreview =
+        principal != null
+            && (principal.role() == com.mangalorehomes.propertyweb.security.UserRole.admin
+                || (p.user != null && principal.id().equals(p.user.id)));
+    if (!publiclyVisible && !canPreview) throw new IllegalArgumentException("Not found");
     if (p.approvalStatus == ApprovalStatus.approved && p.listingStatus == ListingStatus.active) {
       // Rate-limit: 1 view per IP per property per hour
-      String xff = httpReq.getHeader("X-Forwarded-For");
-      String ip = (xff != null && !xff.isBlank()) ? xff.split(",")[0].trim() : httpReq.getRemoteAddr();
+      String ip = com.mangalorehomes.propertyweb.api.RateLimiter.clientIp(httpReq);
       String viewKey = ip + ":" + p.id;
       long now = System.currentTimeMillis();
       Long lastView = viewTracker.get(viewKey);
@@ -202,11 +217,18 @@ public class PublicController {
         p.totalFloors,
         p.possessionStatus,
         p.isFeatured,
-        p.isVerified,
+        p.hasVerificationRecord(),
         imageUrls,
         amenityNames,
         p.viewsCount == null ? 0L : p.viewsCount,
-        isSaved);
+        isSaved,
+        p.listingCode,
+        p.availableFrom,
+        p.videoUrl,
+        p.floorPlanUrls == null ? List.of() : p.floorPlanUrls,
+        p.hasVerificationRecord() ? p.verifiedAt : null,
+        p.hasVerificationRecord() ? "RohanReality" : null,
+        p.hasVerificationRecord() ? p.checkedVerificationDocs() : List.of());
   }
 
   @GetMapping("/properties/featured")
@@ -236,14 +258,14 @@ public class PublicController {
     for (var p : found) {
       byId.put(p.id, p);
     }
-    var out = new ArrayList<PropertySummary>();
+    var ordered = new ArrayList<PropertyEntity>();
     for (var id : idOrder) {
       var p = byId.get(id);
       if (p != null) {
-        out.add(toSummary(p));
+        ordered.add(p);
       }
     }
-    return out;
+    return summaries.toSummaries(ordered);
   }
 
   @GetMapping("/banners")
@@ -305,25 +327,7 @@ public class PublicController {
   }
 
   private PropertySummary toSummary(PropertyEntity r) {
-    var imgs = images.findAllByPropertyIdOrderBySortOrderAscIdAsc(r.id);
-    String thumbUrl = imgs.isEmpty() ? null : imgs.get(0).imageUrl;
-    return new PropertySummary(
-        r.id,
-        r.title,
-        r.slug,
-        r.purpose.name(),
-        r.propertyType.name,
-        r.propertyType.slug,
-        r.locality == null ? null : r.locality.name,
-        r.locality == null ? null : r.locality.slug,
-        r.price,
-        r.bedrooms,
-        r.bathrooms,
-        r.areaSqft,
-        r.isFeatured,
-        r.isVerified,
-        r.locality != null && r.locality.isFeatured,
-        thumbUrl);
+    return summaries.toSummary(r);
   }
 
   private record QueryResolution(String titleToken, PropertyPurpose inferredPurpose) {}

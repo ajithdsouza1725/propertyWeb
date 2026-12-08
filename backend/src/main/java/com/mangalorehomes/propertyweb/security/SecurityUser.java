@@ -12,14 +12,33 @@ public class SecurityUser implements UserDetails {
   private final String passwordHash;
   private final UserRole role;
   private final UserStatus status;
+  private final java.time.Instant tokensValidAfter;
 
   public SecurityUser(
       Long id, String username, String passwordHash, UserRole role, UserStatus status) {
+    this(id, username, passwordHash, role, status, null);
+  }
+
+  public SecurityUser(
+      Long id,
+      String username,
+      String passwordHash,
+      UserRole role,
+      UserStatus status,
+      java.time.Instant tokensValidAfter) {
     this.id = id;
     this.username = username;
     this.passwordHash = passwordHash;
     this.role = role;
     this.status = status;
+    this.tokensValidAfter = tokensValidAfter;
+  }
+
+  /** A token issued before this moment (a password change) is no longer accepted. */
+  public boolean acceptsTokenIssuedAt(java.util.Date issuedAt) {
+    if (tokensValidAfter == null) return true;
+    if (issuedAt == null) return false;
+    return !issuedAt.toInstant().isBefore(tokensValidAfter);
   }
 
   public Long id() {

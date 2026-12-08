@@ -15,7 +15,8 @@ public class CorsConfig {
   CorsConfigurationSource corsConfigurationSource(
       @Value("${cors.allowedOrigins}") String allowedOrigins) {
     var config = new CorsConfiguration();
-    config.setAllowedOrigins(List.of(allowedOrigins.split(",")));
+    config.setAllowedOrigins(
+        java.util.Arrays.stream(allowedOrigins.split(",")).map(String::trim).filter(o -> !o.isEmpty()).toList());
     config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
     config.setExposedHeaders(List.of("Authorization"));

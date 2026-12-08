@@ -6,8 +6,11 @@ import { COOKIE_CONSENT_STORAGE_KEY } from "@/lib/cookie-consent";
  * Must load before the AdSense script. Only emitted when AdSense client id is configured.
  */
 export function GoogleConsentBootstrap() {
+  // Needed whenever any Google tag runs: AdSense or Analytics. Defaults to "denied" until
+  // the visitor accepts the cookie banner.
   const adsClient = process.env.NEXT_PUBLIC_ADSENSE_CLIENT?.trim();
-  if (!adsClient?.startsWith("ca-pub-")) {
+  const gaId = process.env.NEXT_PUBLIC_GA_ID?.trim();
+  if (!adsClient?.startsWith("ca-pub-") && !gaId) {
     return null;
   }
 
@@ -44,5 +47,7 @@ export function GoogleConsentBootstrap() {
 })();
 `;
 
+  // App Router: consent defaults must run before any Google tag; this rule only applies to pages/_document.
+  // eslint-disable-next-line @next/next/no-before-interactive-script-outside-document
   return <Script id="google-consent-default" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: inline }} />;
 }

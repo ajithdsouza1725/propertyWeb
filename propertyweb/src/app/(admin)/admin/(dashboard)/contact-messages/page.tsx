@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { apiFetch } from "@/lib/api";
 import type { PageResponse } from "@/lib/page-response";
 import { adminDashboardApiEnabled } from "@/lib/admin-dev";
-import { useAccessToken } from "@/lib/use-access-token";
+import { useAccessToken, useHydrated } from "@/lib/use-access-token";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Inbox, Phone, Mail, Check, Eye, Trash2 } from "lucide-react";
 
@@ -41,40 +41,67 @@ function markAllAsRead(ids: number[]) {
   try { localStorage.setItem(READ_KEY, JSON.stringify([...s])); } catch {}
 }
 
+type MessagesPage = { rows: Row[]; totalPages: number; totalElements: number };
+
+/** One page of contact messages. Never throws: failures come back as an empty page. */
+async function fetchMessagesPage(token: string | null, page: number): Promise<MessagesPage> {
+  try {
+    const qs = new URLSearchParams();
+    qs.set("page", String(page));
+    qs.set("size", "20");
+    const res = await apiFetch<PageResponse<Row>>(`/api/admin/contact-messages?${qs.toString()}`, {
+      token: token ?? undefined,
+    });
+    return { rows: (res.content ?? []) as Row[], totalPages: res.totalPages, totalElements: res.totalElements };
+  } catch {
+    return { rows: [], totalPages: 0, totalElements: 0 };
+  }
+}
+
 export default function AdminContactMessagesPage() {
   const token = useAccessToken();
   const apiOk = adminDashboardApiEnabled(token);
   const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
+  // Loading = the current page/token hasn't finished loading yet, or a manual reload is running.
+  const loadKey = `${token}|${page}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [reloading, setReloading] = useState(false);
+  const loading = loadedKey !== loadKey || reloading;
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
-  const [readIds, setReadIds] = useState<Set<number>>(new Set());
+  // Read ids live in localStorage: read after hydration; local updates override.
+  const hydrated = useHydrated();
+  const storedReadIds = useMemo(() => (hydrated ? getReadIds() : new Set<number>()), [hydrated]);
+  const [updatedReadIds, setReadIds] = useState<Set<number> | null>(null);
+  const readIds = updatedReadIds ?? storedReadIds;
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const confirm = useConfirm();
 
-  useEffect(() => { setReadIds(getReadIds()); }, []);
+  const applyPage = (r: MessagesPage) => {
+    setRows(r.rows);
+    setTotalPages(r.totalPages);
+    setTotalElements(r.totalElements);
+  };
 
-  const load = useCallback(async () => {
+  /** Manual reload (e.g. after delete). */
+  const load = async () => {
     if (!apiOk) { setRows([]); return; }
-    setLoading(true);
-    try {
-      const qs = new URLSearchParams();
-      qs.set("page", String(page));
-      qs.set("size", "20");
-      const res = await apiFetch<PageResponse<Row>>(`/api/admin/contact-messages?${qs.toString()}`, {
-        token: token ?? undefined,
-      });
-      setRows((res.content ?? []) as Row[]);
-      setTotalPages(res.totalPages);
-      setTotalElements(res.totalElements);
-    } catch {
-      setRows([]); setTotalPages(0); setTotalElements(0);
-    } finally { setLoading(false); }
-  }, [token, page, apiOk]);
+    setReloading(true);
+    applyPage(await fetchMessagesPage(token, page));
+    setReloading(false);
+  };
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!apiOk) return;
+    void fetchMessagesPage(token, page).then((r) => {
+      setRows(r.rows);
+      setTotalPages(r.totalPages);
+      setTotalElements(r.totalElements);
+      setLoadedKey(loadKey);
+    });
+  }, [apiOk, token, page, loadKey]);
 
   const unreadCount = useMemo(
     () => rows.filter((m) => !readIds.has(m.id)).length,

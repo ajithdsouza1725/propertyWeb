@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/public/cms")
 public class PublicCmsController {
-  private static final Set<String> PUBLIC = Set.of("homepage", "settings", "seo", "privacy", "terms");
+  private static final Set<String> PUBLIC = Set.of("homepage", "settings", "seo", "privacy", "terms", "fees", "team");
 
   private final CmsSectionRepository cms;
 
@@ -24,6 +24,26 @@ public class PublicCmsController {
     if (!PUBLIC.contains(key)) {
       throw new IllegalArgumentException("Unknown section.");
     }
-    return cms.findById(key).map(e -> e.payload).orElse(Map.of());
+    Map<String, Object> payload = cms.findById(key).map(e -> e.payload).orElse(Map.of());
+    return "team".equals(key) ? withoutTeamPhones(payload) : payload;
+  }
+
+  /** Team phone numbers are for internal use: never send them to the public site. */
+  private static Map<String, Object> withoutTeamPhones(Map<String, Object> payload) {
+    var out = new java.util.LinkedHashMap<String, Object>(payload);
+    if (payload.get("members") instanceof java.util.List<?> members) {
+      var cleaned = new java.util.ArrayList<Object>();
+      for (Object m : members) {
+        if (m instanceof Map<?, ?> member) {
+          var copy = new java.util.LinkedHashMap<Object, Object>(member);
+          copy.remove("phone");
+          cleaned.add(copy);
+        } else {
+          cleaned.add(m);
+        }
+      }
+      out.put("members", cleaned);
+    }
+    return out;
   }
 }

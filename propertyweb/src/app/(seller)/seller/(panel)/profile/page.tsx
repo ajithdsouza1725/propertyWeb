@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PushToggle } from "@/components/pwa/push-toggle";
 import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/api";
+import { AUTH_CHANGED_EVENT } from "@/lib/auth";
 
 import { useAccessToken } from "@/lib/use-access-token";
 
@@ -31,19 +33,25 @@ export default function SellerProfilePage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  // Email/phone as saved on the server: used to sign back in after a password change.
+  const [savedEmail, setSavedEmail] = useState("");
+  const [savedPhone, setSavedPhone] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const emailChanged = email.trim() !== "" && email.trim().toLowerCase() !== savedEmail.toLowerCase();
 
   useEffect(() => {
     let mounted = true;
-    if (!token) {
-      setLoading(false);
-      return;
-    }
+    // Signed out: nothing to load (every control is disabled via !token anyway).
+    if (!token) return;
     apiFetch<Me>("/api/seller/profile", { token })
       .then((me) => {
         if (!mounted) return;
         setFullName(me.fullName ?? "");
         setEmail(me.email ?? "");
+        setSavedEmail(me.email ?? "");
         setPhone(me.phone ?? "");
+        setSavedPhone(me.phone ?? "");
         setBusinessName(me.businessName ?? "");
       })
       .catch(() => {
@@ -70,8 +78,18 @@ export default function SellerProfilePage() {
         <div className="text-sm text-muted-foreground">Please sign in to manage your profile.</div>
       ) : null}
       {error ? <div className="rounded-xl border bg-muted/30 p-3 text-sm">{error}</div> : null}
+      {notice ? <div className="rounded-xl border border-gold/40 bg-card p-3 text-sm">{notice}</div> : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="border-muted/60">
+          <CardHeader>
+            <CardTitle className="text-base">Alerts on this device</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="mb-3 text-sm text-muted-foreground">Get a notification here when a buyer enquires or a listing is approved.</p>
+            <PushToggle />
+          </CardContent>
+        </Card>
         <Card className="border-muted/60">
           <CardHeader>
             <CardTitle className="text-base">Profile</CardTitle>
@@ -102,13 +120,23 @@ export default function SellerProfilePage() {
               onChange={(e) => setBusinessName(e.target.value)}
               disabled={loading || !token}
             />
+            {emailChanged && (
+              <Input
+                placeholder="Current password (needed to change email)"
+                type="password"
+                autoComplete="current-password"
+                value={emailPassword}
+                onChange={(e) => setEmailPassword(e.target.value)}
+              />
+            )}
             <div className="flex justify-end">
               <Button
-                disabled={saving || loading || !token || !fullName.trim()}
+                disabled={saving || loading || !token || !fullName.trim() || (emailChanged && !emailPassword)}
                 onClick={async () => {
                   if (!token) return;
                   setSaving(true);
                   setError(null);
+                  setNotice(null);
                   try {
                     await apiFetch<Me>("/api/seller/profile", {
                       token,
@@ -118,8 +146,13 @@ export default function SellerProfilePage() {
                         email: email.trim() || null,
                         phone: phone.trim() || null,
                         businessName: businessName.trim() || null,
+                        currentPassword: emailChanged ? emailPassword : null,
                       },
                     });
+                    setSavedEmail(email.trim().toLowerCase());
+                    setSavedPhone(phone.trim());
+                    setEmailPassword("");
+                    setNotice("Profile saved.");
                   } catch (e: unknown) {
                     const err = e as { message?: string };
                     setError(err?.message ?? "Save failed");
@@ -180,6 +213,14 @@ export default function SellerProfilePage() {
                       method: "POST",
                       body: { currentPassword, newPassword },
                     });
+                    // The change signs out every session, including this one: sign straight back in.
+                    await fetch("/api/auth/login", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ identifier: savedEmail || savedPhone, password: newPassword }),
+                    });
+                    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+                    setNotice("Password updated. Any other devices have been signed out.");
                     setCurrentPassword("");
                     setNewPassword("");
                     setConfirmPassword("");

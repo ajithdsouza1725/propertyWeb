@@ -1,15 +1,23 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ListingsFilters } from "@/components/listings/listings-filters";
+import { SaveSearchButton } from "@/components/account/save-search-button";
 import { ListingsSort } from "@/components/listings/listings-sort";
 import { PublicPropertyCard, type PublicPropertySummary } from "@/components/property/public-property-card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { PageIntro } from "@/components/site/page-intro";
 import { apiFetch, getApiErrorMessage } from "@/lib/api";
 import { parseBudgetToPriceRange } from "@/lib/budget-parse";
 import type { PageResponse } from "@/lib/page-response";
-import { SAMPLE_LISTINGS } from "@/lib/sample-data";
-import { SearchX, ChevronLeft, ChevronRight, Home } from "lucide-react";
+import { SAMPLE_FALLBACK_ENABLED, SAMPLE_LISTINGS } from "@/lib/sample-data";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "Properties for Sale & Rent in Mangalore",
+  description: "Browse admin-verified flats, houses, plots and commercial spaces for sale and rent across Mangalore. Filter by locality, budget and type.",
+  alternates: { canonical: "/listings" },
+};
+
 
 type SP = Record<string, string | string[] | undefined>;
 
@@ -65,11 +73,17 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
   let payload: PageResponse<PublicPropertySummary> = { content: [], totalElements: 0, totalPages: 0, number: 0, size: 12 };
   let fetchError: string | null = null;
   try {
-    payload = await apiFetch<PageResponse<PublicPropertySummary>>(`/api/public/properties?${params.toString()}`);
+    const res = await apiFetch<PageResponse<PublicPropertySummary>>(`/api/public/properties?${params.toString()}`);
+    // A different server on the API port can answer with another shape; use sample data then.
+    if (!Array.isArray(res?.content) || typeof res.totalElements !== "number") {
+      throw new Error("Unexpected listings response shape");
+    }
+    payload = res;
   } catch (e: unknown) {
-    fetchError = getApiErrorMessage(e, "Could not load listings. Is the API running?");
-
-    // Fallback: filter sample data client-side when API is offline
+    fetchError = getApiErrorMessage(e, "Could not load listings. Please try again in a moment.");
+  }
+  if (fetchError && SAMPLE_FALLBACK_ENABLED) {
+    // Development only: filter sample data when the API is offline
     let filtered = SAMPLE_LISTINGS as PublicPropertySummary[];
     if (purpose) filtered = filtered.filter((p) => p.purpose === purpose);
     if (locality) filtered = filtered.filter((p) => p.localitySlug === locality);
@@ -117,182 +131,175 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
     return `/listings?${p.toString()}`;
   }
 
+  /** Current URL without one filter (and back to page 1): the href of that chip's remove "×". */
+  function withoutParam(key: string) {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(sp)) {
+      const val = first(v);
+      if (val == null || val === "" || k === key || k === "page" || k === "size") continue;
+      // Removing the budget also drops any price bounds that came from it.
+      if (key === "budget" && (k === "minPrice" || k === "maxPrice")) continue;
+      p.set(k, val);
+    }
+    const qs = p.toString();
+    return qs ? `/listings?${qs}` : "/listings";
+  }
+
   const activeFilters = [
-    purpose && { label: purposeLabel(purpose)!, href: "" },
-    locality && { label: `📍 ${locality}`, href: "" },
-    type && { label: type, href: "" },
-    budget && { label: `Budget: ${budget}`, href: "" },
-    q && { label: `"${q}"`, href: "" },
-    minBedrooms && { label: `${minBedrooms}+ BHK`, href: "" },
+    purpose && { label: purposeLabel(purpose)!, href: withoutParam("purpose") },
+    locality && { label: locality, href: withoutParam("locality") },
+    type && { label: typeLabel(type) ?? type, href: withoutParam("type") },
+    budget && { label: `Budget: ${budget}`, href: withoutParam("budget") },
+    q && { label: `"${q}"`, href: withoutParam("q") },
+    minBedrooms && { label: `${minBedrooms}+ BHK`, href: withoutParam("minBedrooms") },
+    minAreaSqft && { label: `${minAreaSqft}+ sq ft`, href: withoutParam("minAreaSqft") },
   ].filter(Boolean) as { label: string; href: string }[];
+
+  const loc = locality ? locality.charAt(0).toUpperCase() + locality.slice(1) : null;
+  const heading = type ? (typeLabel(type) ?? "Properties") : purpose === "rent" ? "Homes" : purpose ? "Properties" : "Properties";
+  const accent = type
+    ? (loc ? `in ${loc}` : "in Mangalore")
+    : purpose === "rent"
+      ? (loc ? `for rent in ${loc}` : "for rent in Mangalore")
+      : purpose
+        ? (loc ? `for sale in ${loc}` : "for sale in Mangalore")
+        : (loc ? `in ${loc}` : "in Mangalore");
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Page header — quiet, trustworthy; not shouty */}
-      <div className="border-b bg-surface">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
-          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <Link href="/" className="inline-flex items-center gap-1 hover:text-foreground">
-              <Home className="size-3.5" /> Home
+      <PageIntro
+        dark
+        watermark={loc ?? "Mangalore"}
+        eyebrow="Properties"
+        title={heading}
+        accent={accent}
+        breadcrumb={[{ label: "Home", href: "/" }, { label: "Properties", href: purpose ? "/listings" : undefined }, ...(purpose ? [{ label: purposeLabel(purpose) ?? purpose }] : [])]}
+        meta={
+          total === 0
+            ? "No results"
+            : <>{total.toLocaleString("en-IN")} {total === 1 ? "residence" : "residences"}<span className="mx-3 inline-block h-px w-5 bg-gold align-middle" />showing {start}–{end}</>
+        }
+        aside={
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Link
+              href={`/map${purpose || type ? `?${new URLSearchParams({ ...(purpose ? { purpose } : {}), ...(type ? { type } : {}) })}` : ""}`}
+              className="link-lux text-ivory"
+            >
+              Map view
             </Link>
-            <span className="text-muted-foreground/50">/</span>
-            <span className="font-medium text-foreground">Properties</span>
-            {purpose && (
-              <>
-                <span className="text-muted-foreground/50">/</span>
-                <span className="font-medium capitalize text-foreground">{purpose}</span>
-              </>
-            )}
-          </nav>
-
-          <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-                {type
-                  ? typeLabel(type)
-                  : purpose
-                    ? `Properties to ${purposeLabel(purpose)}`
-                    : "All properties"}
-                {locality ? ` in ${locality.charAt(0).toUpperCase() + locality.slice(1)}` : " in Mangalore"}
-              </h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {total === 0
-                  ? "No results"
-                  : `${total.toLocaleString("en-IN")} ${total === 1 ? "property" : "properties"} found`}
-                {total > 0 && (
-                  <>
-                    {" · "}
-                    <span className="tabular-nums">showing {start}–{end}</span>
-                  </>
-                )}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sort</span>
+            <div className="flex items-center gap-3">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.28em] text-ivory/50">Sort</span>
               <Suspense fallback={null}>
                 <ListingsSort value={sort} />
               </Suspense>
             </div>
           </div>
+        }
+      />
 
-          {activeFilters.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {activeFilters.map((f) => (
-                <Badge key={f.label} className="rounded-full bg-primary-soft text-primary px-3 py-1 text-xs font-medium">
-                  {f.label}
-                </Badge>
-              ))}
+      {activeFilters.length > 0 && (
+        <div className="border-b border-border">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-6 py-4 lg:px-10">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">Refined by</span>
+            {activeFilters.map((f) => (
               <Link
-                href="/listings"
-                className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                key={f.label}
+                href={f.href}
+                aria-label={`Remove filter: ${f.label}`}
+                className="group inline-flex items-center gap-2 border border-border bg-card px-3 py-1.5 text-[11px] capitalize tracking-[0.06em] text-foreground transition-colors hover:border-gold"
               >
-                Clear all
+                {f.label}
+                <X className="size-3 text-muted-foreground transition-colors group-hover:text-primary" strokeWidth={1.5} aria-hidden />
               </Link>
+            ))}
+            <Link href="/listings" className="link-lux ml-2">Clear all</Link>
+            <div className="ml-auto">
+              <SaveSearchButton
+                params={{ purpose, locality, type, q: q || undefined, budget, minBedrooms, minAreaSqft }}
+                priceRange={{ minPrice, maxPrice }}
+              />
             </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
 
       {fetchError && (
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4">
-          <div
-            role="alert"
-            className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-          >
+        <div className="mx-auto max-w-7xl px-6 pt-6 lg:px-10">
+          <div role="alert" className="border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
             {fetchError}
           </div>
         </div>
       )}
 
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Filters sidebar */}
+      <div className="mx-auto max-w-7xl px-6 py-12 lg:px-10 lg:py-16">
+        <div className="grid gap-8 lg:grid-cols-12 lg:gap-12">
           <aside className="lg:col-span-3">
-            <div className="sticky top-24">
-              <Suspense
-                fallback={<div className="skeleton h-64 rounded-2xl" aria-label="Loading filters" />}
-              >
+            <div className="lg:sticky lg:top-28">
+              <Suspense fallback={<div className="skeleton h-64" aria-label="Loading filters" />}>
                 <ListingsFilters />
               </Suspense>
             </div>
           </aside>
 
-          {/* Results */}
           <section className="lg:col-span-9">
             {rows.length > 0 ? (
               <>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-x-8 gap-y-14 sm:grid-cols-2 xl:grid-cols-3">
                   {rows.map((p) => (
                     <PublicPropertyCard key={p.id} property={p} />
                   ))}
                 </div>
 
-                {/* Pagination */}
                 {totalPages > 1 && (
-                  <div className="mt-8 flex items-center justify-between border-t pt-6">
-                    <div className="text-sm text-muted-foreground">
-                      Page {safePage + 1} of {totalPages}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {safePage > 0 ? (
-                        <Button variant="outline" size="sm" className="rounded-xl" asChild>
-                          <Link href={pageHref(safePage - 1)}>
-                            <ChevronLeft className="size-4 mr-1" /> Previous
+                  <nav aria-label="Pagination" className="mt-20 flex items-center justify-between border-t border-border pt-8">
+                    {safePage > 0 ? (
+                      <Link href={pageHref(safePage - 1)} className="link-lux inline-flex items-center gap-2">
+                        <ChevronLeft className="size-3.5" strokeWidth={1.5} /> Previous
+                      </Link>
+                    ) : (
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.26em] text-muted-foreground/40">Previous</span>
+                    )}
+                    <div className="hidden items-center gap-6 sm:flex">
+                      {Array.from({ length: Math.min(5, totalPages) }).map((_, i) => {
+                        const pg = Math.max(0, Math.min(safePage - 2, totalPages - 5)) + i;
+                        return pg === safePage ? (
+                          <span key={pg} aria-current="page" className="border-b border-gold pb-1 font-display text-2xl text-foreground">
+                            {String(pg + 1).padStart(2, "0")}
+                          </span>
+                        ) : (
+                          <Link key={pg} href={pageHref(pg)} className="pb-1 font-display text-2xl text-muted-foreground transition-colors hover:text-primary">
+                            {String(pg + 1).padStart(2, "0")}
                           </Link>
-                        </Button>
-                      ) : (
-                        <Button variant="outline" size="sm" className="rounded-xl" disabled>
-                          <ChevronLeft className="size-4 mr-1" /> Previous
-                        </Button>
-                      )}
-                      {/* Page numbers */}
-                      <div className="hidden items-center gap-1 sm:flex">
-                        {Array.from({ length: Math.min(5, totalPages) }).map((_, i) => {
-                          const pg = Math.max(0, Math.min(safePage - 2, totalPages - 5)) + i;
-                          return (
-                            <Button
-                              key={pg}
-                              variant={pg === safePage ? "default" : "outline"}
-                              size="sm"
-                              className="w-9 p-0 rounded-xl"
-                              asChild={pg !== safePage}
-                            >
-                              {pg !== safePage ? (
-                                <Link href={pageHref(pg)}>{pg + 1}</Link>
-                              ) : (
-                                <span>{pg + 1}</span>
-                              )}
-                            </Button>
-                          );
-                        })}
-                      </div>
-                      {safePage < totalPages - 1 ? (
-                        <Button variant="outline" size="sm" className="rounded-xl" asChild>
-                          <Link href={pageHref(safePage + 1)}>
-                            Next <ChevronRight className="size-4 ml-1" />
-                          </Link>
-                        </Button>
-                      ) : (
-                        <Button variant="outline" size="sm" className="rounded-xl" disabled>
-                          Next <ChevronRight className="size-4 ml-1" />
-                        </Button>
-                      )}
+                        );
+                      })}
                     </div>
-                  </div>
+                    <span className="font-display text-lg text-muted-foreground sm:hidden">
+                      {safePage + 1} / {totalPages}
+                    </span>
+                    {safePage < totalPages - 1 ? (
+                      <Link href={pageHref(safePage + 1)} className="link-lux inline-flex items-center gap-2">
+                        Next <ChevronRight className="size-3.5" strokeWidth={1.5} />
+                      </Link>
+                    ) : (
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.26em] text-muted-foreground/40">Next</span>
+                    )}
+                  </nav>
                 )}
               </>
             ) : (
-              <div className="rounded-2xl border border-dashed bg-card/50 px-6 py-20 text-center">
-                <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-primary-soft">
-                  <SearchX className="size-7 text-muted-foreground" />
-                </div>
-                <h3 className="mt-4 text-base font-semibold">No properties match your filters</h3>
-                <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
-                  Try removing a filter, widening your budget, or searching a broader locality.
+              <div className="border border-border bg-card px-8 py-24 text-center">
+                <p className="eyebrow">Nothing yet</p>
+                <h2 className="mx-auto mt-5 max-w-md text-[2.2rem] font-normal leading-tight">
+                  No residences match <em className="font-light text-primary">this brief</em>
+                </h2>
+                <div className="gold-rule mx-auto mt-8 w-24" />
+                <p className="mx-auto mt-8 max-w-sm text-sm leading-7 text-muted-foreground">
+                  Widen the budget, remove a filter, or tell us what you are looking for and we will search privately.
                 </p>
-                <Button variant="outline" className="mt-6" asChild>
-                  <Link href="/listings">Clear all filters</Link>
-                </Button>
+                <div className="mt-10 flex flex-wrap items-center justify-center gap-6">
+                  <Link href="/listings" className="btn-lux">Clear filters</Link>
+                  <Link href="/post-requirement" className="link-lux">Brief our team</Link>
+                </div>
               </div>
             )}
           </section>

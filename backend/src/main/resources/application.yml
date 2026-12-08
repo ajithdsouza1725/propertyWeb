@@ -20,6 +20,11 @@ spring:
   flyway:
     enabled: true
     repair-on-migrate: true
+  # Phone photos are typically 3-6 MB; Spring's default limit is 1 MB.
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
   # ── SMTP (Gmail / company SMTP) ─────────────────────────────
   # Leave MAIL_USERNAME/MAIL_PASSWORD blank to keep mail disabled (links print to logs).
   # For Gmail: use a 16-char App Password (not your account password). 2FA must be on.
@@ -40,13 +45,41 @@ spring:
           writetimeout: 10000
 
 app:
+  # Set APP_PRODUCTION=true on the live server. Startup then fails fast on unsafe settings
+  # (default JWT secret, mail disabled, localhost links). See ProductionSafetyCheck.
+  production: ${APP_PRODUCTION:false}
   uploads:
     dir: ${UPLOADS_DIR:${user.home}/.mangalorehomes/uploads}
   mail:
     enabled: ${MAIL_ENABLED:false}
-    from: ${MAIL_FROM:noreply@mangalorehomes.local}
+    from: ${MAIL_FROM:noreply@rohanreality.local}
     admin-alert: ${MAIL_ADMIN_ALERT:}
     frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+  # ── WhatsApp Cloud API (Meta) ──────────────────────────────
+  # Leave WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID blank to keep WhatsApp off.
+  whatsapp:
+    token: ${WHATSAPP_TOKEN:}
+    phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
+    api-version: ${WHATSAPP_API_VERSION:v21.0}
+    otp-template: ${WHATSAPP_OTP_TEMPLATE:}
+    followup-template: ${WHATSAPP_FOLLOWUP_TEMPLATE:}
+    nudge-template: ${WHATSAPP_NUDGE_TEMPLATE:}
+    template-lang: ${WHATSAPP_TEMPLATE_LANG:en}
+  otp:
+    # Development only: when WhatsApp is not set up, log the code and return it as devCode.
+    # Off unless explicitly enabled, and always ignored when APP_PRODUCTION=true.
+    dev-echo: ${OTP_DEV_ECHO:false}
+  # ── Web push (VAPID) ───────────────────────────────────────
+  # Blank keys: a key pair is generated once and kept in the app_secrets table.
+  push:
+    vapid-public-key: ${PUSH_VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${PUSH_VAPID_PRIVATE_KEY:}
+    vapid-subject: ${PUSH_VAPID_SUBJECT:mailto:admin@rohanreality.local}
+    # Comma-separated extra push-service hosts (testing only); the big browser services are built in.
+    extra-endpoint-hosts: ${PUSH_EXTRA_ENDPOINT_HOSTS:}
+  # Hourly lead follow-ups (visit check-ins, stale-lead reminders).
+  followups:
+    enabled: ${FOLLOWUPS_ENABLED:true}
   security:
     jwt:
       secret: ${JWT_SECRET:change-me-in-prod-change-me-in-prod-change-me}

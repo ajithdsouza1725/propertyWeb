@@ -47,6 +47,7 @@ public class AccountController {
   private final NotificationRepository notifications;
   private final UserRepository users;
   private final PasswordEncoder passwordEncoder;
+  private final com.mangalorehomes.propertyweb.publicapi.SummaryAssembler summaries;
 
   public AccountController(
       SavedPropertyRepository saved,
@@ -55,7 +56,9 @@ public class AccountController {
       EnquiryRepository enquiries,
       NotificationRepository notifications,
       UserRepository users,
-      PasswordEncoder passwordEncoder) {
+      PasswordEncoder passwordEncoder,
+      com.mangalorehomes.propertyweb.publicapi.SummaryAssembler summaries) {
+    this.summaries = summaries;
     this.saved = saved;
     this.properties = properties;
     this.propertyImages = propertyImages;
@@ -121,8 +124,7 @@ public class AccountController {
     if (!passwordEncoder.matches(req.currentPassword(), u.passwordHash)) {
       throw new IllegalArgumentException("Current password is incorrect.");
     }
-    u.passwordHash = passwordEncoder.encode(req.newPassword());
-    u.updatedAt = Instant.now();
+    u.setPassword(passwordEncoder.encode(req.newPassword()));
     users.save(u);
     return Map.of("message", "Password updated");
   }
@@ -146,10 +148,10 @@ public class AccountController {
                 p ->
                     p.approvalStatus == ApprovalStatus.approved
                         && p.listingStatus == ListingStatus.active)
-            .map(this::toSummary)
             .toList();
+    var cards = summaries.toSummaries(content);
     return new PageResponse<>(
-        content, rows.getTotalElements(), rows.getTotalPages(), rows.getNumber(), rows.getSize());
+        cards, rows.getTotalElements(), rows.getTotalPages(), rows.getNumber(), rows.getSize());
   }
 
   @GetMapping("/saved/check")
@@ -213,6 +215,9 @@ public class AccountController {
                         put("propertyTitle", e.property.title);
                         put("propertySlug", e.property.slug);
                         put("message", e.message);
+                        put("stage", e.stage);
+                        put("visitDate", e.visitDate);
+                        put("visitSlot", e.visitSlot);
                       }
                     })
             .toList();
@@ -267,25 +272,4 @@ public class AccountController {
     return java.util.Map.of("updated", n);
   }
 
-  private PropertySummary toSummary(com.mangalorehomes.propertyweb.properties.PropertyEntity r) {
-    var imgs = propertyImages.findAllByPropertyIdOrderBySortOrderAscIdAsc(r.id);
-    String thumbUrl = imgs.isEmpty() ? null : imgs.get(0).imageUrl;
-    return new PropertySummary(
-        r.id,
-        r.title,
-        r.slug,
-        r.purpose.name(),
-        r.propertyType.name,
-        r.propertyType.slug,
-        r.locality == null ? null : r.locality.name,
-        r.locality == null ? null : r.locality.slug,
-        r.price,
-        r.bedrooms,
-        r.bathrooms,
-        r.areaSqft,
-        r.isFeatured,
-        r.isVerified,
-        r.locality != null && r.locality.isFeatured,
-        thumbUrl);
-  }
 }

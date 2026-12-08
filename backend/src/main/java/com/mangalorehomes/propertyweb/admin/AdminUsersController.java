@@ -191,7 +191,7 @@ public class AdminUsersController {
     if (req.status() != null) u.status = req.status();
     if (req.isVerified() != null) u.isVerified = req.isVerified();
     if (req.password() != null && !req.password().isBlank()) {
-      u.passwordHash = passwordEncoder.encode(req.password());
+      u.setPassword(passwordEncoder.encode(req.password()));
     }
     u.updatedAt = Instant.now();
     users.save(u);

@@ -46,18 +46,25 @@ public class SellerController {
   private final PropertyTypeRepository types;
   private final LocalityRepository localities;
   private final PropertyImageRepository images;
+  private final java.nio.file.Path uploadsDir;
+
+  /** Files our own upload endpoint creates: /uploads/p_<millis>_<uuid>.<image ext>. */
+  private static final java.util.regex.Pattern OWN_UPLOAD =
+      java.util.regex.Pattern.compile("^/uploads/p_\\d+_[0-9a-f-]{36}\\.(jpg|png|webp|gif)$");
 
   public SellerController(
       PropertyRepository properties,
       UserRepository users,
       PropertyTypeRepository types,
       LocalityRepository localities,
-      PropertyImageRepository images) {
+      PropertyImageRepository images,
+      @org.springframework.beans.factory.annotation.Value("${app.uploads.dir:uploads}") String uploadsDir) {
     this.properties = properties;
     this.users = users;
     this.types = types;
     this.localities = localities;
     this.images = images;
+    this.uploadsDir = java.nio.file.Path.of(uploadsDir).toAbsolutePath().normalize();
   }
 
   @PreAuthorize("hasAnyRole('OWNER','AGENT','ADMIN')")
@@ -97,7 +104,7 @@ public class SellerController {
     var rowPage =
         (q == null || q.isBlank())
             ? properties.findByUserIdOrderByCreatedAtDesc(principal.id(), pageable)
-            : properties.findByUserIdAndTitleContainingIgnoreCase(principal.id(), q.trim(), pageable);
+            : properties.searchMine(principal.id(), q.trim().toLowerCase(Locale.ROOT), pageable);
     var content =
         rowPage.getContent().stream()
             .map(
@@ -115,6 +122,11 @@ public class SellerController {
                         put("listingStatus", p.listingStatus == null ? null : p.listingStatus.name());
                         put("rejectionReason", p.rejectionReason);
                         put("isFeatured", p.isFeatured);
+                        put("expiresAt", p.expiresAt);
+                        put("listingCode", p.listingCode);
+                        put("areaSqft", p.areaSqft);
+                        put("availableFrom", p.availableFrom);
+                        put("isVerified", p.hasVerificationRecord());
                       }
                     })
             .toList();
@@ -158,6 +170,13 @@ public class SellerController {
         put("listingStatus", p.listingStatus == null ? null : p.listingStatus.name());
         put("rejectionReason", p.rejectionReason);
         put("imageUrls", imgs);
+        put("listingCode", p.listingCode);
+        put("availableFrom", p.availableFrom);
+        put("videoUrl", p.videoUrl);
+        put("floorPlanUrls", p.floorPlanUrls == null ? List.of() : p.floorPlanUrls);
+        put("verifiedAt", p.hasVerificationRecord() ? p.verifiedAt : null);
+        put("verifiedByName", p.hasVerificationRecord() ? verifierName(p.verifiedBy) : null);
+        put("verificationDocs", p.hasVerificationRecord() ? p.checkedVerificationDocs() : List.of());
         put("createdAt", p.createdAt);
         put("updatedAt", p.updatedAt);
       }
@@ -171,8 +190,8 @@ public class SellerController {
     if (principal.role() == UserRole.buyer) throw new IllegalArgumentException("Not allowed");
 
     var user = users.findById(principal.id()).orElseThrow();
-    var type = types.findById(req.propertyTypeId()).orElseThrow(() -> new IllegalArgumentException("Invalid property type."));
-    var locality = req.localityId() == null ? null : localities.findById(req.localityId()).orElseThrow();
+    var type = types.findById(req.propertyTypeId()).filter(t -> t.isActive).orElseThrow(() -> new IllegalArgumentException("Invalid property type."));
+    var locality = req.localityId() == null ? null : localities.findById(req.localityId()).orElseThrow(() -> new IllegalArgumentException("Invalid locality."));
 
     var purpose = parsePurposeForPosting(req.purpose());
     var typeSlug = type.slug == null ? "" : type.slug.trim().toLowerCase(Locale.ROOT);
@@ -195,16 +214,23 @@ public class SellerController {
     p.bathrooms = req.bathrooms();
     p.areaSqft = req.areaSqft();
     p.parkingCount = req.parkingCount();
-    p.furnishingStatus = req.furnishingStatus();
-    p.possessionStatus = req.possessionStatus();
+    p.furnishingStatus = PropertyEntity.normalizeFurnishing(req.furnishingStatus());
+    p.possessionStatus = PropertyEntity.normalizePossession(req.possessionStatus());
     p.extraFields = new java.util.LinkedHashMap<>(toMap(req.extraFields()));
+    p.availableFrom = parseAvailableFrom(req.availableFrom());
+    p.videoUrl = PropertyEntity.normalizeVideoUrl(req.videoUrl());
+    p.floorPlanUrls = validateFloorPlans(req.floorPlanUrls(), null);
     p.approvalStatus = ApprovalStatus.pending;
-    p.isVerified = false;
+    p.clearVerification();
     p.createdAt = Instant.now();
     p.updatedAt = Instant.now();
 
-    p = properties.save(p);
-    return java.util.Map.of("id", p.id, "status", p.approvalStatus.name());
+    p = properties.saveAndFlush(p);
+    var created = new java.util.LinkedHashMap<String, Object>();
+    created.put("id", p.id);
+    created.put("status", p.approvalStatus.name());
+    created.put("listingCode", p.listingCode);
+    return created;
   }
 
   @PreAuthorize("hasAnyRole('OWNER','AGENT','ADMIN')")
@@ -217,8 +243,10 @@ public class SellerController {
 
     var p = loadEditableProperty(principal, id);
 
-    var type = types.findById(req.propertyTypeId()).orElseThrow(() -> new IllegalArgumentException("Invalid property type."));
-    var locality = req.localityId() == null ? null : localities.findById(req.localityId()).orElseThrow();
+    var type = types.findById(req.propertyTypeId())
+        .filter(t -> t.isActive || (p.propertyType != null && t.id.equals(p.propertyType.id)))
+        .orElseThrow(() -> new IllegalArgumentException("Invalid property type."));
+    var locality = req.localityId() == null ? null : localities.findById(req.localityId()).orElseThrow(() -> new IllegalArgumentException("Invalid locality."));
     var purpose = parsePurposeForPosting(req.purpose());
     var typeSlug = type.slug == null ? "" : type.slug.trim().toLowerCase(Locale.ROOT);
 
@@ -228,10 +256,27 @@ public class SellerController {
             "That change affects price, location, size, or layout and needs admin review. You can still edit description, title, furnishing, and possession for live listings.");
       }
       validateTypeSpecific(purpose, typeSlug, req);
+      // Title/description are where spam, phone numbers and bait-and-switch text appear,
+      // so changing them on a live listing sends it back to admin review.
+      var newVideo = PropertyEntity.normalizeVideoUrl(req.videoUrl());
+      var newPlans = validateFloorPlans(req.floorPlanUrls(), p);
+      // A new video or floor plan is new content, so it also goes back to review.
+      boolean textChanged =
+          !java.util.Objects.equals(p.title, req.title().trim())
+              || !java.util.Objects.equals(p.description, req.description())
+              || !java.util.Objects.equals(p.videoUrl, newVideo)
+              || !java.util.Objects.equals(emptyToNull(p.floorPlanUrls), newPlans);
+      if (textChanged) {
+        p.approvalStatus = ApprovalStatus.pending;
+        p.clearVerification();
+      }
       p.title = req.title().trim();
       p.description = req.description();
-      p.furnishingStatus = req.furnishingStatus();
-      p.possessionStatus = req.possessionStatus();
+      p.furnishingStatus = PropertyEntity.normalizeFurnishing(req.furnishingStatus());
+      p.possessionStatus = PropertyEntity.normalizePossession(req.possessionStatus());
+      p.availableFrom = parseAvailableFrom(req.availableFrom());
+      p.videoUrl = newVideo;
+      p.floorPlanUrls = newPlans;
       p.updatedAt = Instant.now();
       properties.save(p);
       return java.util.Map.of("id", p.id, "approvalStatus", p.approvalStatus.name());
@@ -254,14 +299,17 @@ public class SellerController {
     p.bathrooms = req.bathrooms();
     p.areaSqft = req.areaSqft();
     p.parkingCount = req.parkingCount();
-    p.furnishingStatus = req.furnishingStatus();
-    p.possessionStatus = req.possessionStatus();
+    p.furnishingStatus = PropertyEntity.normalizeFurnishing(req.furnishingStatus());
+    p.possessionStatus = PropertyEntity.normalizePossession(req.possessionStatus());
     p.extraFields = new java.util.LinkedHashMap<>(toMap(req.extraFields()));
+    p.availableFrom = parseAvailableFrom(req.availableFrom());
+    p.videoUrl = PropertyEntity.normalizeVideoUrl(req.videoUrl());
+    p.floorPlanUrls = validateFloorPlans(req.floorPlanUrls(), p);
 
     if (principal.role() != UserRole.admin) {
       p.approvalStatus = ApprovalStatus.pending;
       p.rejectionReason = null;
-      p.isVerified = false;
+      p.clearVerification();
     }
     p.updatedAt = Instant.now();
     properties.save(p);
@@ -273,7 +321,8 @@ public class SellerController {
   @DeleteMapping("/properties/{id}")
   public Object deleteProperty(@AuthenticationPrincipal SecurityUser principal, @PathVariable Long id) {
     var p = loadEditableProperty(principal, id);
-    properties.delete(p);
+    p.softDelete();
+    properties.save(p);
     return java.util.Map.of("id", id, "deleted", true);
   }
 
@@ -286,7 +335,7 @@ public class SellerController {
     }
     p.approvalStatus = ApprovalStatus.pending;
     p.rejectionReason = null;
-    p.isVerified = false;
+    p.clearVerification();
     p.updatedAt = Instant.now();
     properties.save(p);
     return java.util.Map.of("id", p.id, "approvalStatus", p.approvalStatus.name());
@@ -305,9 +354,19 @@ public class SellerController {
 
     int baseSort = (int) images.countByPropertyId(p.id);
     int i = 0;
+    boolean isAdmin = principal.role() == UserRole.admin;
     for (var raw : req.urls()) {
       var url = raw == null ? "" : raw.trim();
       if (url.isBlank()) continue;
+      // Sellers may only attach files they just uploaded through /api/seller/uploads, and
+      // only files no other listing uses. This stops claiming (then deleting) someone
+      // else's photo and stops hot-linking arbitrary URLs. Admins may also use https URLs.
+      boolean ownUpload = OWN_UPLOAD.matcher(url).matches();
+      boolean adminExternal = isAdmin && url.startsWith("https://");
+      if (!ownUpload && !adminExternal) throw new IllegalArgumentException("Invalid image URL.");
+      if (ownUpload && images.countByImageUrl(url) > 0) {
+        throw new IllegalArgumentException("That image is already used by another listing.");
+      }
       var img = new PropertyImageEntity();
       img.property = p;
       img.imageUrl = url;
@@ -317,8 +376,15 @@ public class SellerController {
       images.save(img);
       i += 1;
     }
+    if (!isAdmin && i > 0 && p.approvalStatus == ApprovalStatus.approved) {
+      // New photos on a live listing need a fresh admin check.
+      p.approvalStatus = ApprovalStatus.pending;
+      p.clearVerification();
+      p.updatedAt = Instant.now();
+      properties.save(p);
+    }
     var imgs = images.findAllByPropertyIdOrderBySortOrderAscIdAsc(p.id).stream().map(x -> x.imageUrl).toList();
-    return java.util.Map.of("id", p.id, "imageUrls", imgs);
+    return java.util.Map.of("id", p.id, "imageUrls", imgs, "approvalStatus", p.approvalStatus.name());
   }
 
   // ── Delete single image ───────────────────────────────────────────
@@ -333,12 +399,14 @@ public class SellerController {
     var img = images.findById(imageId).orElseThrow(() -> new IllegalArgumentException("Image not found"));
     if (!img.property.id.equals(p.id)) throw new IllegalArgumentException("Image does not belong to this property.");
     images.delete(img);
-    // Delete file from disk
+    images.flush();
+    // Remove the file only if it is one of our uploads, stays inside the uploads folder,
+    // and no other listing still points at it.
     try {
-      var uploadsDir = java.nio.file.Path.of(System.getProperty("user.home"), ".mangalorehomes", "uploads");
-      if (img.imageUrl != null && img.imageUrl.startsWith("/uploads/")) {
-        var filename = img.imageUrl.substring("/uploads/".length());
-        java.nio.file.Files.deleteIfExists(uploadsDir.resolve(filename));
+      var url = img.imageUrl;
+      if (url != null && OWN_UPLOAD.matcher(url).matches() && images.countByImageUrl(url) == 0) {
+        var target = uploadsDir.resolve(url.substring("/uploads/".length())).normalize();
+        if (target.startsWith(uploadsDir)) java.nio.file.Files.deleteIfExists(target);
       }
     } catch (Exception ignored) {}
     return java.util.Map.of("message", "Image deleted");
@@ -392,6 +460,30 @@ public class SellerController {
     return java.util.Map.of("message", "Listing submitted for re-approval");
   }
 
+  // ── "Still available": keep a live listing up for 90 more days ────
+
+  @PreAuthorize("hasAnyRole('OWNER','AGENT','ADMIN')")
+  @PostMapping("/properties/{id}/still-available")
+  public Object confirmStillAvailable(
+      @AuthenticationPrincipal SecurityUser principal,
+      @PathVariable Long id) {
+    var p = loadEditableProperty(principal, id);
+    if (p.approvalStatus != com.mangalorehomes.propertyweb.properties.ApprovalStatus.approved
+        || p.listingStatus != com.mangalorehomes.propertyweb.properties.ListingStatus.active) {
+      throw new IllegalArgumentException("Only live listings can be extended. Renew an expired listing instead.");
+    }
+    var now = Instant.now();
+    if (p.expiresAt != null && p.expiresAt.isAfter(now.plus(java.time.Duration.ofDays(14)))) {
+      throw new IllegalArgumentException("This listing is live for more than 14 days still. You can extend it closer to the date.");
+    }
+    var base = p.expiresAt == null || p.expiresAt.isBefore(now) ? now : p.expiresAt;
+    p.expiresAt = base.plus(java.time.Duration.ofDays(90));
+    p.expiryRemindedAt = null;
+    p.updatedAt = now;
+    properties.save(p);
+    return java.util.Map.of("id", p.id, "expiresAt", p.expiresAt);
+  }
+
   // ── Seller listing status toggle (mark as sold/inactive) ──────────
 
   public record StatusRequest(@NotBlank String status) {}
@@ -406,6 +498,9 @@ public class SellerController {
     if (p.approvalStatus != com.mangalorehomes.propertyweb.properties.ApprovalStatus.approved) {
       throw new IllegalArgumentException("Can only change status on approved listings.");
     }
+    if (p.listingStatus == com.mangalorehomes.propertyweb.properties.ListingStatus.expired) {
+      throw new IllegalArgumentException("This listing has expired. Use Renew to submit it for re-approval.");
+    }
     var status = req.status().trim().toLowerCase(java.util.Locale.ROOT);
     if (!status.equals("active") && !status.equals("inactive") && !status.equals("sold") && !status.equals("rented")) {
       throw new IllegalArgumentException("Status must be active, inactive, sold, or rented.");
@@ -414,6 +509,122 @@ public class SellerController {
     p.updatedAt = Instant.now();
     properties.save(p);
     return java.util.Map.of("id", p.id, "listingStatus", p.listingStatus.name());
+  }
+
+  // ── Price check: where this listing sits against comparable live listings ──
+
+  @PreAuthorize("hasAnyRole('OWNER','AGENT','ADMIN')")
+  @GetMapping("/properties/{id}/price-insight")
+  @Transactional(readOnly = true)
+  public Map<String, Object> priceInsight(
+      @AuthenticationPrincipal SecurityUser principal, @PathVariable Long id) {
+    var p = loadEditableProperty(principal, id);
+    Long typeId = p.propertyType == null ? null : p.propertyType.id;
+    Long localityId = p.locality == null ? null : p.locality.id;
+    String purpose = p.purpose == null ? "sell" : p.purpose.name();
+
+    String scope = "locality";
+    Object[] stats = null;
+    if (localityId != null && typeId != null) {
+      stats = firstRow(properties.pricePerSqftStats(purpose, typeId, localityId, p.id));
+    }
+    if (stats == null || count(stats) < 3) {
+      scope = "city";
+      stats = typeId == null ? null : firstRow(properties.pricePerSqftStats(purpose, typeId, null, p.id));
+    }
+    long n = stats == null ? 0 : count(stats);
+    Double yourPerSqft =
+        p.areaSqft != null && p.areaSqft > 0 && p.price != null && p.price > 0
+            ? round((double) p.price / p.areaSqft)
+            : null;
+
+    var m = new java.util.LinkedHashMap<String, Object>();
+    m.put("propertyId", p.id);
+    m.put("purpose", purpose);
+    m.put("scope", scope);
+    m.put("comparableCount", n);
+    m.put("yourPerSqft", yourPerSqft);
+    m.put("yourPrice", p.price);
+    m.put("areaSqft", p.areaSqft);
+    if (n < 3) {
+      m.put("medianPerSqft", null);
+      m.put("lowPerSqft", null);
+      m.put("highPerSqft", null);
+      m.put("suggestedLow", null);
+      m.put("suggestedHigh", null);
+      m.put("verdict", "not_enough_data");
+      return m;
+    }
+    double low = ((Number) stats[1]).doubleValue();
+    double median = ((Number) stats[2]).doubleValue();
+    double high = ((Number) stats[3]).doubleValue();
+    m.put("medianPerSqft", round(median));
+    m.put("lowPerSqft", round(low));
+    m.put("highPerSqft", round(high));
+    if (yourPerSqft == null) {
+      m.put("suggestedLow", null);
+      m.put("suggestedHigh", null);
+      m.put("verdict", "not_enough_data");
+      return m;
+    }
+    m.put("suggestedLow", Math.round(low * p.areaSqft));
+    m.put("suggestedHigh", Math.round(high * p.areaSqft));
+    String verdict = yourPerSqft < round(low) ? "below" : yourPerSqft > round(high) ? "above" : "in_range";
+    m.put("verdict", verdict);
+    return m;
+  }
+
+  private static Object[] firstRow(List<Object[]> rows) {
+    return rows == null || rows.isEmpty() ? null : rows.get(0);
+  }
+
+  private static long count(Object[] row) {
+    return row[0] == null ? 0 : ((Number) row[0]).longValue();
+  }
+
+  private static double round(double v) {
+    return Math.round(v * 100.0) / 100.0;
+  }
+
+  private String verifierName(Long userId) {
+    if (userId == null) return null;
+    return users.findById(userId).map(u -> u.fullName).orElse(null);
+  }
+
+  private static java.time.LocalDate parseAvailableFrom(String raw) {
+    if (raw == null || raw.isBlank()) return null;
+    try {
+      return java.time.LocalDate.parse(raw.trim());
+    } catch (java.time.format.DateTimeParseException e) {
+      throw new IllegalArgumentException("Available from must be a date like 2026-12-31.");
+    }
+  }
+
+  private static List<String> emptyToNull(List<String> l) {
+    return l == null || l.isEmpty() ? null : l;
+  }
+
+  /**
+   * Floor plans: at most 6, each one of our own uploads, not used as a photo elsewhere.
+   * Paths this listing already had are kept as-is. Empty list gives null.
+   */
+  private List<String> validateFloorPlans(List<String> raw, PropertyEntity current) {
+    if (raw == null) return null;
+    var out = new java.util.ArrayList<String>();
+    var existing = current == null || current.floorPlanUrls == null ? List.<String>of() : current.floorPlanUrls;
+    for (var r : raw) {
+      var url = r == null ? "" : r.trim();
+      if (url.isBlank()) continue;
+      if (!OWN_UPLOAD.matcher(url).matches()) {
+        throw new IllegalArgumentException("Floor plans must be images uploaded through the listing form.");
+      }
+      if (!existing.contains(url) && images.countByImageUrl(url) > 0) {
+        throw new IllegalArgumentException("That floor plan image is already used as a listing photo.");
+      }
+      if (!out.contains(url)) out.add(url);
+    }
+    if (out.size() > 6) throw new IllegalArgumentException("You can add up to 6 floor plans.");
+    return out.isEmpty() ? null : out;
   }
 
   private PropertyEntity loadEditableProperty(SecurityUser principal, Long id) {
@@ -495,9 +706,9 @@ public class SellerController {
     String slug = base;
     int i = 2;
     while (true) {
-      var existing = properties.findBySlug(slug).orElse(null);
-      if (existing == null) return slug;
-      if (currentId != null && Objects.equals(existing.id, currentId)) return slug;
+      var existingId = properties.findAnyIdBySlug(slug).orElse(null);
+      if (existingId == null) return slug;
+      if (currentId != null && Objects.equals(existingId, currentId)) return slug;
       slug = base + "-" + i;
       i += 1;
     }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,61 +13,79 @@ import { apiFetch } from "@/lib/api";
 import type { PageResponse } from "@/lib/page-response";
 import { useAccessToken } from "@/lib/use-access-token";
 
+type SellerEnquiry = {
+  id: number;
+  propertyTitle?: string | null;
+  buyerName?: string | null;
+  buyerPhone?: string | null;
+  buyerEmail?: string | null;
+  message?: string | null;
+  status?: string | null;
+  createdAt?: string | null;
+};
+
+type SellerEnquiryPage = { rows: SellerEnquiry[]; totalPages: number; totalElements: number };
+
+/** One page of results. Never throws: failures come back as an empty page. */
+async function fetchSellerEnquiries(token: string, page: number, debouncedQ: string): Promise<SellerEnquiryPage> {
+  try {
+    const qs = new URLSearchParams();
+    qs.set("page", String(page));
+    qs.set("size", "12");
+    if (debouncedQ) qs.set("q", debouncedQ);
+    const res = await apiFetch<PageResponse<SellerEnquiry>>(`/api/seller/enquiries?${qs.toString()}`, { token });
+    return { rows: res.content ?? [], totalPages: res.totalPages, totalElements: res.totalElements };
+  } catch {
+    return { rows: [], totalPages: 0, totalElements: 0 };
+  }
+}
+
 export default function SellerEnquiriesPage() {
   const searchParams = useSearchParams();
   const token = useAccessToken();
-  const [rows, setRows] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
+  const [rows, setRows] = useState<SellerEnquiry[]>([]);
+  // Search box starts from ?q= and follows it when the URL changes.
+  const [q, setQ] = useState(() => searchParams.get("q") ?? "");
+  const [debouncedQ, setDebouncedQ] = useState(() => (searchParams.get("q") ?? "").trim());
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
 
-  useEffect(() => {
+  // Follow ?q= when the URL changes (adjusting state during render).
+  const [prevSearchParams, setPrevSearchParams] = useState(searchParams);
+  if (prevSearchParams !== searchParams) {
+    setPrevSearchParams(searchParams);
     const fromUrl = searchParams.get("q") ?? "";
     setQ(fromUrl);
     setDebouncedQ(fromUrl.trim());
-  }, [searchParams]);
+  }
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q.trim()), 350);
     return () => clearTimeout(t);
   }, [q]);
 
-  useEffect(() => {
+  // Back to the first page when the search changes.
+  const [prevDebouncedQ, setPrevDebouncedQ] = useState(debouncedQ);
+  if (prevDebouncedQ !== debouncedQ) {
+    setPrevDebouncedQ(debouncedQ);
     setPage(0);
-  }, [debouncedQ]);
+  }
 
-  const load = useCallback(async () => {
-    if (!token) {
-      setRows([]);
-      setTotalPages(0);
-      setTotalElements(0);
-      return;
-    }
-    setLoading(true);
-    try {
-      const qs = new URLSearchParams();
-      qs.set("page", String(page));
-      qs.set("size", "12");
-      if (debouncedQ) qs.set("q", debouncedQ);
-      const res = await apiFetch<PageResponse<any>>(`/api/seller/enquiries?${qs.toString()}`, { token });
-      setRows(res.content ?? []);
-      setTotalPages(res.totalPages);
-      setTotalElements(res.totalElements);
-    } catch {
-      setRows([]);
-      setTotalPages(0);
-      setTotalElements(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [token, page, debouncedQ]);
+  // Loading = this token/page/search hasn't finished loading yet.
+  const loadKey = `${token}|${page}|${debouncedQ}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const loading = loadedKey !== loadKey;
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!token) return;
+    void fetchSellerEnquiries(token, page, debouncedQ).then((r) => {
+      setRows(r.rows);
+      setTotalPages(r.totalPages);
+      setTotalElements(r.totalElements);
+      setLoadedKey(loadKey);
+    });
+  }, [token, page, debouncedQ, loadKey]);
 
   const pageLabel = useMemo(() => {
     if (totalElements === 0) return loading ? "Loading…" : "0 leads";

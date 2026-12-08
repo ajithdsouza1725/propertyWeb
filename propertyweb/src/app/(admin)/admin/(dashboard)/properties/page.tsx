@@ -16,13 +16,34 @@ import { apiFetch, mediaAbsoluteUrl } from "@/lib/api";
 import { adminDashboardApiEnabled } from "@/lib/admin-dev";
 import { useAccessToken } from "@/lib/use-access-token";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { CheckCircle2, XCircle, Eye, Home, Clock, Star, Phone, Image, Trash2, Pencil } from "lucide-react";
+import { CheckCircle2, XCircle, Eye, Home, Clock, Star, Phone, Image as ImageIcon, Trash2, ShieldCheck } from "lucide-react";
 
 const tabs = [
   { key: "pending", label: "Pending", icon: <Clock className="size-3.5" /> },
   { key: "approved", label: "Approved", icon: <CheckCircle2 className="size-3.5" /> },
   { key: "rejected", label: "Rejected", icon: <XCircle className="size-3.5" /> },
 ] as const;
+
+type AdminPropertyRow = {
+  id: number;
+  title: string;
+  locality?: string | null;
+  bedrooms?: number | null;
+  areaSqft?: number | null;
+  price?: number | null;
+  purpose: string;
+  approvalStatus: string;
+  propertyType?: string | null;
+  propertyTypeSlug?: string | null;
+  sellerName?: string | null;
+  sellerEmail?: string | null;
+  sellerPhone?: string | null;
+  isFeatured?: boolean;
+  imageCount: number;
+  thumbUrl?: string | null;
+  listingCode?: string | null;
+  isVerified?: boolean;
+};
 
 function approvalBadge(status: string) {
   switch (status?.toLowerCase()) {
@@ -42,11 +63,12 @@ function purposeBadge(purpose: string) {
   return <Badge variant="outline" className="text-xs">{label}</Badge>;
 }
 
+const NO_ROWS: AdminPropertyRow[] = [];
+
 export default function AdminPropertiesPage() {
   const [tab, setTab] = useState<(typeof tabs)[number]["key"]>("pending");
   const [q, setQ] = useState("");
-  const [rowsRaw, setRowsRaw] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [fetchedRows, setRowsRaw] = useState<AdminPropertyRow[]>([]);
   const token = useAccessToken();
   const apiOk = adminDashboardApiEnabled(token);
 
@@ -58,24 +80,29 @@ export default function AdminPropertiesPage() {
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const confirm = useConfirm();
 
+  const rowsRaw = apiOk ? fetchedRows : NO_ROWS;
+  // Loading is derived from the token + tab of the last finished request.
+  const loadKey = `${token}|${tab}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const loading = apiOk && loadedKey !== loadKey;
+
   const rows = useMemo(() => {
     if (!q.trim()) return rowsRaw;
     const s = q.trim().toLowerCase();
     return rowsRaw.filter((p) =>
-      `${p.title ?? ""} ${p.locality ?? ""} ${p.sellerName ?? ""} ${p.sellerEmail ?? ""}`.toLowerCase().includes(s)
+      `${p.listingCode ?? ""} ${p.title ?? ""} ${p.locality ?? ""} ${p.sellerName ?? ""} ${p.sellerEmail ?? ""}`.toLowerCase().includes(s)
     );
   }, [rowsRaw, q]);
 
   useEffect(() => {
     let mounted = true;
-    if (!apiOk) { setLoading(false); setRowsRaw([]); return; }
-    setLoading(true);
-    apiFetch<any[]>(`/api/admin/properties?status=${tab}`, { token: token ?? undefined })
+    if (!apiOk) return;
+    apiFetch<AdminPropertyRow[]>(`/api/admin/properties?status=${tab}`, { token: token ?? undefined })
       .then((r) => { if (!mounted) return; setRowsRaw(r); })
       .catch(() => { if (!mounted) return; setRowsRaw([]); })
-      .finally(() => { if (!mounted) return; setLoading(false); });
+      .finally(() => { if (!mounted) return; setLoadedKey(loadKey); });
     return () => { mounted = false; };
-  }, [token, tab, apiOk]);
+  }, [token, tab, apiOk, loadKey]);
 
   const tabCounts = useMemo(() => ({
     pending: tab === "pending" ? rows.length : "…",
@@ -116,7 +143,7 @@ export default function AdminPropertiesPage() {
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search title, locality, seller name…"
+              placeholder="Search code (RR-…), title, locality, seller…"
               className="max-w-sm"
             />
             <div className="text-sm text-muted-foreground">
@@ -186,6 +213,7 @@ export default function AdminPropertiesPage() {
                         <TableRow key={p.id} className="hover:bg-muted/20">
                           <TableCell className="pl-4">
                             {p.thumbUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
                               <img
                                 src={mediaAbsoluteUrl(p.thumbUrl)}
                                 alt=""
@@ -199,6 +227,16 @@ export default function AdminPropertiesPage() {
                           </TableCell>
                           <TableCell>
                             <div className="font-medium leading-snug">{p.title}</div>
+                            {(p.listingCode || p.isVerified) && (
+                              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                                {p.listingCode && <span className="font-mono tracking-wide">{p.listingCode}</span>}
+                                {p.isVerified && (
+                                  <span className="inline-flex items-center gap-0.5 text-emerald-700">
+                                    <ShieldCheck className="size-3" /> Verified
+                                  </span>
+                                )}
+                              </div>
+                            )}
                             <div className="text-xs text-muted-foreground mt-0.5">
                               {p.locality ?? "—"}
                               {p.bedrooms ? ` • ${p.bedrooms} BHK` : ""}
@@ -252,7 +290,7 @@ export default function AdminPropertiesPage() {
                               )}
                               {p.imageCount > 0 && (
                                 <span className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground">
-                                  <Image className="size-3" />{p.imageCount}
+                                  <ImageIcon className="size-3" />{p.imageCount}
                                 </span>
                               )}
                             </div>

@@ -48,16 +48,23 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         return;
       }
 
-      // We store subject as userId; load by id is custom, so we load by "id" string.
-      // For simplicity, we use a pseudo-username = userId and handle that in loadUserByUsername.
-      UserDetails userDetails = users.loadUserByUsername(subject);
+      // Subject is the user id. Status is re-read from the database on every request, so an
+      // admin blocking a user takes effect immediately instead of when the token expires.
+      SecurityUser userDetails = users.loadUserById(Long.parseLong(subject));
+      if (!userDetails.isEnabled()
+          || !userDetails.isAccountNonLocked()
+          || !userDetails.acceptsTokenIssuedAt(claims.getIssuedAt())) {
+        filterChain.doFilter(request, response);
+        return;
+      }
 
       var auth =
           new UsernamePasswordAuthenticationToken(
               userDetails, null, userDetails.getAuthorities());
       auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
       SecurityContextHolder.getContext().setAuthentication(auth);
-    } catch (JwtException | IllegalArgumentException ignored) {
+    } catch (JwtException | IllegalArgumentException
+        | org.springframework.security.core.userdetails.UsernameNotFoundException ignored) {
       // Ignore invalid tokens; endpoints will behave as unauthenticated.
     }
 

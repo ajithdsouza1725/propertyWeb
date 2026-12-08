@@ -1,31 +1,29 @@
 "use client";
 
 import Link from "next/link";
+import { AuthShell } from "@/components/site/auth-shell";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getApiErrorMessage } from "@/lib/api";
 import { notifyAuthChanged } from "@/lib/auth";
 import { redirectPathForRole } from "@/components/auth/role-login-form";
-import {
-  Home,
-  Search,
-  Heart,
-  Bell,
-  User,
-  Lock,
-  Eye,
-  EyeOff,
-  ArrowRight,
-  Building2,
-  CheckCircle2,
-} from "lucide-react";
+import { WhatsAppOtpLogin } from "@/components/auth/whatsapp-otp-login";
+import { User, Lock, Eye, EyeOff, ArrowRight, MessageCircle } from "lucide-react";
 
-const BUYER_PERKS = [
-  { icon: Search,  title: "Browse verified listings",  desc: "Hundreds of apartments, villas, plots in Mangalore." },
-  { icon: Heart,   title: "Save favourites",            desc: "Bookmark properties and come back anytime." },
-  { icon: Bell,    title: "Track your enquiries",       desc: "See every enquiry you've submitted in one place." },
-  { icon: Home,    title: "No registration to enquire", desc: "Enquire on any property — account optional." },
-];
+
+/**
+ * Where to go after login: the page that sent the user here (?redirect= from the
+ * middleware, ?next= from Save/Enquire buttons). Only same-site paths are accepted, so the
+ * parameter cannot be used to bounce users to another website.
+ */
+function safeReturnPath(): string | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  const target = params.get("redirect") ?? params.get("next");
+  if (!target || !target.startsWith("/") || target.startsWith("//") || target.startsWith("/\\")) return null;
+  if (target.startsWith("/login") || target.startsWith("/signup")) return null;
+  return target;
+}
 
 export default function MainLoginPage() {
   const router = useRouter();
@@ -34,6 +32,13 @@ export default function MainLoginPage() {
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<"password" | "whatsapp">("password");
+
+  function afterSignIn(role: string) {
+    notifyAuthChanged();
+    router.refresh();
+    router.push(safeReturnPath() ?? redirectPathForRole(role));
+  }
 
   async function handleLogin() {
     if (!identifier.trim() || !password.trim()) return;
@@ -54,9 +59,7 @@ export default function MainLoginPage() {
         setError(data.error ?? "Login failed. Check your email/phone and password.");
         return;
       }
-      notifyAuthChanged();
-      router.refresh();
-      router.push(redirectPathForRole(data.role ?? ""));
+      afterSignIn(data.role ?? "");
     } catch (e: unknown) {
       setError(getApiErrorMessage(e, "Login failed. Check your email/phone and password."));
     } finally {
@@ -65,90 +68,22 @@ export default function MainLoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh bg-background">
-      {/* ── LEFT PANEL ─ Buyer benefits ─────────────────────── */}
-      <aside className="relative hidden w-[45%] shrink-0 flex-col justify-between overflow-hidden bg-brand-deep p-12 lg:flex">
-        {/* Decorative ambient glow — single soft tone, no rainbow */}
-        <div aria-hidden className="pointer-events-none absolute -left-16 -top-16 size-96 rounded-full bg-primary/15 blur-[90px]" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-10 left-16 size-64 rounded-full bg-accent/10 blur-[70px]" />
-
-        {/* Logo */}
-        <div className="relative flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15">
-            <Building2 className="size-5 text-white" />
-          </div>
-          <span className="text-base font-bold text-white">RohanReality</span>
-        </div>
-
-        {/* Hero */}
-        <div className="relative space-y-8">
-          <div>
-            <h1 className="text-3xl font-extrabold leading-tight text-white">
-              Find your perfect home<br />in Mangalore
-            </h1>
-            <p className="mt-3 text-sm leading-relaxed text-white/55">
-              Sign in to save favourites, track enquiries and stay updated on new listings.
-            </p>
-          </div>
-
-          {/* Perks */}
-          <div className="space-y-4">
-            {BUYER_PERKS.map((p) => {
-              const Ic = p.icon;
-              return (
-                <div key={p.title} className="flex items-start gap-3">
-                  <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/20">
-                    <Ic className="size-4 text-primary" />
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-white">{p.title}</div>
-                    <div className="text-xs text-white/45">{p.desc}</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* CTA */}
-          <div className="flex gap-8 border-t border-white/10 pt-6">
-            {[
-              { value: "20+",    label: "Listings" },
-              { value: "Free",   label: "To browse" },
-              { value: "Direct", label: "Enquiries" },
-            ].map((s) => (
-              <div key={s.label}>
-                <div className="text-xl font-extrabold text-white">{s.value}</div>
-                <div className="text-xs text-white/40">{s.label}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="relative flex items-center gap-2 text-xs text-white/30">
-          <CheckCircle2 className="size-3.5 text-emerald-400/60" />
-          Trusted by buyers in Mangalore
-        </div>
-      </aside>
-
-      {/* ── RIGHT PANEL ─ Form ──────────────────────────────── */}
-      <div className="flex flex-1 items-center justify-center px-6 py-12">
-        <div className="w-full max-w-sm">
-          {/* Header */}
-          <div className="mb-8 flex flex-col items-center text-center">
-            <div className="flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lift">
-              <Home className="size-7" />
-            </div>
-            <h2 className="mt-4 text-2xl font-black tracking-tight">Welcome back</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Sign in to your RohanReality account
-            </p>
-          </div>
-
-          {/* Card */}
-          <div className="rounded-2xl border bg-card px-7 py-6 shadow-sm">
+    <AuthShell
+      eyebrow="Sign in"
+      title="Welcome"
+      accent="back"
+      lead="One sign-in for buyers, owners, agents and our team."
+      panelTitle="Sign in to"
+      panelAccent="RohanReality"
+      panelNote="Save properties, track your enquiries and get alerts when a matching home is listed."
+    >
+      <div>
+            {mode === "whatsapp" ? (
+              <WhatsAppOtpLogin onSuccess={afterSignIn} onCancel={() => setMode("password")} />
+            ) : (
+            <>
             {error && (
-              <div className="mb-5 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+              <div className="mb-5 border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
                 {error}
               </div>
             )}
@@ -156,7 +91,7 @@ export default function MainLoginPage() {
             <div className="space-y-4">
               {/* Identifier */}
               <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-foreground/60">
+                <label className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
                   Email or phone
                 </label>
                 <div className="relative">
@@ -168,7 +103,7 @@ export default function MainLoginPage() {
                     onChange={(e) => setIdentifier(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleLogin()}
                     autoComplete="username"
-                    className="h-11 w-full rounded-xl border bg-muted/30 pl-10 pr-4 text-sm outline-none transition placeholder:text-muted-foreground/40 focus:border-primary/40 focus:bg-background focus:ring-2 focus:ring-primary/15"
+                    className="h-11 w-full rounded-sm border bg-card pl-10 pr-4 text-sm outline-none transition placeholder:text-muted-foreground/40 focus:border-gold"
                   />
                 </div>
               </div>
@@ -176,7 +111,7 @@ export default function MainLoginPage() {
               {/* Password */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <label className="text-xs font-semibold uppercase tracking-wide text-foreground/60">Password</label>
+                  <label className="text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">Password</label>
                   <Link href="/forgot-password" className="text-xs text-muted-foreground hover:text-primary transition-colors">
                     Forgot password?
                   </Link>
@@ -190,7 +125,7 @@ export default function MainLoginPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleLogin()}
                     autoComplete="current-password"
-                    className="h-11 w-full rounded-xl border bg-muted/30 pl-10 pr-11 text-sm outline-none transition placeholder:text-muted-foreground/40 focus:border-primary/40 focus:bg-background focus:ring-2 focus:ring-primary/15"
+                    className="h-11 w-full rounded-sm border bg-card pl-10 pr-11 text-sm outline-none transition placeholder:text-muted-foreground/40 focus:border-gold"
                   />
                   <button
                     type="button"
@@ -207,34 +142,44 @@ export default function MainLoginPage() {
               <button
                 onClick={handleLogin}
                 disabled={loading || !identifier.trim() || !password.trim()}
-                className="mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white shadow-md shadow-primary/25 transition-all hover:bg-primary/90 hover:-translate-y-px hover:shadow-lg active:translate-y-0 disabled:pointer-events-none disabled:opacity-50"
+                className="mt-1 btn-lux w-full disabled:pointer-events-none disabled:opacity-40"
               >
                 {loading ? (
                   <>
-                    <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    <span className="size-4 animate-spin rounded-full border border-ivory/30 border-t-ivory" />
                     Signing in…
                   </>
                 ) : (
                   <>Sign in <ArrowRight className="size-4" /></>
                 )}
               </button>
-            </div>
 
-            <p className="mt-5 border-t pt-5 text-center text-sm text-muted-foreground">
-              New here?{" "}
-              <Link href="/signup" className="font-semibold text-primary hover:underline">
-                Create a free account
+              <div className="flex items-center gap-3 py-1 text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                or
+                <span className="h-px flex-1 bg-border" />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setMode("whatsapp");
+                }}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-ink/25 text-[11px] font-semibold uppercase tracking-[0.18em] transition hover:border-gold hover:text-primary"
+              >
+                <MessageCircle className="size-4" /> Login with WhatsApp OTP
+              </button>
+            </div>
+            </>
+            )}
+
+            <p className="mt-8 border-t border-border pt-6 text-sm text-muted-foreground">
+              New to RohanReality?{" "}
+              <Link href="/signup" className="link-lux ml-2">
+                Create an account
               </Link>
             </p>
           </div>
-
-          {/* Unified sign-in: buyers, sellers and admins all use this page.
-              The API decides where to send you based on your account role. */}
-          <p className="mt-5 text-center text-xs text-muted-foreground">
-            One sign-in for buyers, sellers and admins.
-          </p>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

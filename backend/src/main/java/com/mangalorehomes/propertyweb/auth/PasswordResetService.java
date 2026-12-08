@@ -85,8 +85,7 @@ public class PasswordResetService {
         users
             .findById(row.user.id)
             .orElseThrow(() -> new IllegalStateException("User not found for reset token."));
-    u.passwordHash = passwordEncoder.encode(newPassword);
-    u.updatedAt = Instant.now();
+    u.setPassword(passwordEncoder.encode(newPassword));
     users.save(u);
 
     row.used = true;

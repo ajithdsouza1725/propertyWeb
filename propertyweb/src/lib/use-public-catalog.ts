@@ -30,7 +30,6 @@ export function usePublicCatalog() {
 
   useEffect(() => {
     let mounted = true;
-    setLoading(true);
     Promise.allSettled([fetchPublicLocalities(), fetchPublicPropertyTypes()]).then((r) => {
       if (!mounted) return;
       const loc = r[0].status === "fulfilled" && r[0].value.length ? r[0].value : FALLBACK_LOCALITIES;

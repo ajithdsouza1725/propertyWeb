@@ -35,6 +35,7 @@ export function redirectPathForRole(role: string): string {
   const r = role.toLowerCase();
   if (r === "admin") return "/admin";
   if (r === "owner" || r === "agent") return "/seller";
+  if (r === "sales") return "/sales";
   return "/account";
 }
 
@@ -55,7 +56,6 @@ const GATE_CONFIG: Record<LoginGate, { icon: React.ElementType; badgeClass: stri
 export function RoleLoginForm({
   gate,
   title,
-  description: _desc,
   links,
   showForgotPassword = true,
 }: {

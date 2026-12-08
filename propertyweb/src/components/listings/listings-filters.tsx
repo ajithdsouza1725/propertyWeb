@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -14,23 +13,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import {
   popularLocalityItemClass,
   popularLocalitySectionLabelClass,
-  propertyTypeChipIdleClass,
-  propertyTypeChipSelectedClass,
 } from "@/lib/property-type-style";
 import { usePublicCatalog } from "@/lib/use-public-catalog";
 import { cn } from "@/lib/utils";
-import {
-  RotateCcw,
-  SlidersHorizontal,
-  Home,
-  Key,
-  LandPlot,
-  Layers,
-} from "lucide-react";
+import { Home, Key, LandPlot, Layers, SlidersHorizontal } from "lucide-react";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 /* ── Quick-filter categories ──────────────────────── */
 const CATEGORIES = [
@@ -61,13 +51,33 @@ export function ListingsFilters() {
   const [q, setQ] = useState(params.get("q") ?? "");
   const [minBedrooms, setMinBedrooms] = useState(params.get("minBedrooms") ?? "");
   const [minAreaSqft, setMinAreaSqft] = useState(params.get("minAreaSqft") ?? "");
+  // Phones: the refine panel opens in a bottom sheet so results start near the top.
+  const [refineOpen, setRefineOpen] = useState(false);
 
-  // Sync local state when URL params change (e.g. after category click navigation)
-  useEffect(() => { setLocality(params.get("locality") ?? "any"); }, [params.get("locality")]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setType(typeFromUrl || "any"); }, [typeFromUrl]);
-  useEffect(() => { setQ(params.get("q") ?? ""); }, [params.get("q")]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setMinBedrooms(params.get("minBedrooms") ?? ""); }, [params.get("minBedrooms")]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setMinAreaSqft(params.get("minAreaSqft") ?? ""); }, [params.get("minAreaSqft")]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sync local state when URL params change (e.g. after category click navigation).
+  // Each field resets only when its own URL param changes (adjusting state during render).
+  const urlParams = {
+    locality: params.get("locality"),
+    type: typeFromUrl,
+    q: params.get("q"),
+    minBedrooms: params.get("minBedrooms"),
+    minAreaSqft: params.get("minAreaSqft"),
+  };
+  const [prevUrlParams, setPrevUrlParams] = useState(urlParams);
+  if (
+    prevUrlParams.locality !== urlParams.locality ||
+    prevUrlParams.type !== urlParams.type ||
+    prevUrlParams.q !== urlParams.q ||
+    prevUrlParams.minBedrooms !== urlParams.minBedrooms ||
+    prevUrlParams.minAreaSqft !== urlParams.minAreaSqft
+  ) {
+    if (prevUrlParams.locality !== urlParams.locality) setLocality(urlParams.locality ?? "any");
+    if (prevUrlParams.type !== urlParams.type) setType(urlParams.type || "any");
+    if (prevUrlParams.q !== urlParams.q) setQ(urlParams.q ?? "");
+    if (prevUrlParams.minBedrooms !== urlParams.minBedrooms) setMinBedrooms(urlParams.minBedrooms ?? "");
+    if (prevUrlParams.minAreaSqft !== urlParams.minAreaSqft) setMinAreaSqft(urlParams.minAreaSqft ?? "");
+    setPrevUrlParams(urlParams);
+  }
 
   const activeCategory = detectActiveCategory(purposeFromUrl, typeFromUrl);
 
@@ -124,7 +134,6 @@ export function ListingsFilters() {
   }
 
   function reset() {
-    const next = new URLSearchParams();
     router.push(pathname);
     setLocality("any");
     setType("any");
@@ -133,192 +142,199 @@ export function ListingsFilters() {
     setMinAreaSqft("");
   }
 
-  return (
-    <div className="space-y-4">
-      {/* ── Quick Category Toggle — instant, no "Apply" ── */}
-      <div className="rounded-2xl border bg-card p-3 shadow-card">
-        <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">
-          I want to
-        </p>
-        <div className="grid grid-cols-4 gap-1.5">
-          {CATEGORIES.map((cat) => {
-            const Icon = cat.icon;
-            const active = activeCategory === cat.key;
-            return (
-              <button
-                key={cat.key}
-                onClick={() => selectCategory(cat)}
-                className={cn(
-                  "flex flex-col items-center gap-1 rounded-xl py-3 text-xs font-semibold transition-all",
-                  active
-                    ? cat.key === "rent"
-                      ? "bg-emerald-600 text-white shadow-md"
-                      : cat.key === "plots"
-                        ? "bg-amber-600 text-white shadow-md"
-                        : "bg-primary text-white shadow-md"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                )}
-              >
-                <Icon className="size-4" />
-                {cat.label}
-              </button>
-            );
-          })}
-        </div>
+  const chip = (on: boolean) =>
+    cn(
+      "border px-3 py-2 text-[11px] tracking-[0.08em] transition-colors",
+      on ? "border-ink bg-ink text-ivory" : "border-border bg-transparent text-muted-foreground hover:border-gold hover:text-foreground",
+    );
+
+  const panel = (
+    <>
+      <div className="mt-10 flex items-baseline justify-between">
+        <h2 className="text-[1.6rem] font-normal leading-none">
+          Refine{appliedCount > 0 && <span className="numeral ml-2 text-lg">({appliedCount})</span>}
+        </h2>
+        <button type="button" onClick={reset} className="link-lux">
+          Reset
+        </button>
       </div>
+      <div className="gold-rule-left mt-4" />
 
-      {/* ── Detailed Filters ── */}
-      <div className="rounded-2xl border bg-card p-5 shadow-card">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="size-4 text-muted-foreground" />
-            <div className="text-sm font-semibold tracking-tight">Filters</div>
-            {appliedCount > 0 && (
-              <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-bold text-primary tabular-nums">
-                {appliedCount}
-              </span>
-            )}
-          </div>
-          <Button variant="ghost" size="sm" onClick={reset} className="gap-1.5 text-muted-foreground">
-            <RotateCcw className="size-3.5" />
-            Reset
-          </Button>
+      <div className="mt-8 grid gap-8">
+        <div>
+          <FilterLabel>Neighbourhood</FilterLabel>
+          <Select value={locality} onValueChange={setLocality}>
+            <SelectTrigger className="mt-3 w-full">
+              <SelectValue placeholder="Any locality" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">Any locality</SelectItem>
+              {featuredLocalities.length > 0 ? (
+                <SelectGroup>
+                  <SelectLabel className={popularLocalitySectionLabelClass}>Popular localities</SelectLabel>
+                  {featuredLocalities.map((l) => (
+                    <SelectItem key={l.id} value={l.slug} className={popularLocalityItemClass}>
+                      {l.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              ) : null}
+              {featuredLocalities.length > 0 && otherLocalities.length > 0 ? <SelectSeparator /> : null}
+              {otherLocalities.length > 0 ? (
+                <SelectGroup>
+                  {featuredLocalities.length > 0 ? (
+                    <SelectLabel className="text-[10px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+                      All areas
+                    </SelectLabel>
+                  ) : null}
+                  {otherLocalities.map((l) => (
+                    <SelectItem key={l.id} value={l.slug}>
+                      {l.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              ) : null}
+            </SelectContent>
+          </Select>
         </div>
-        <Separator className="my-4" />
 
-        <div className="grid gap-4">
-          <div className="grid gap-2">
-            <FilterLabel>Locality</FilterLabel>
-            <Select value={locality} onValueChange={setLocality}>
-              <SelectTrigger>
-                <SelectValue placeholder="Any locality" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">Any locality</SelectItem>
-                {featuredLocalities.length > 0 ? (
-                  <SelectGroup>
-                    <SelectLabel className={popularLocalitySectionLabelClass}>Popular localities</SelectLabel>
-                    {featuredLocalities.map((l) => (
-                      <SelectItem key={l.id} value={l.slug} className={popularLocalityItemClass}>
-                        {l.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                ) : null}
-                {featuredLocalities.length > 0 && otherLocalities.length > 0 ? <SelectSeparator /> : null}
-                {otherLocalities.length > 0 ? (
-                  <SelectGroup>
-                    {featuredLocalities.length > 0 ? (
-                      <SelectLabel className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                        All areas
-                      </SelectLabel>
-                    ) : null}
-                    {otherLocalities.map((l) => (
-                      <SelectItem key={l.id} value={l.slug}>
-                        {l.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                ) : null}
-              </SelectContent>
-            </Select>
+        {activeCategory !== "plots" && (
+          <div>
+            <FilterLabel>Category</FilterLabel>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => setType("any")} aria-pressed={type === "any"} className={chip(type === "any")}>
+                All
+              </button>
+              {propertyTypes.map((t) => (
+                <button key={t.id} type="button" onClick={() => setType(t.slug)} aria-pressed={type === t.slug} className={chip(type === t.slug)}>
+                  {t.name}
+                </button>
+              ))}
+            </div>
           </div>
+        )}
 
-          {/* Only show property type chips when NOT in "plots" mode */}
-          {activeCategory !== "plots" && (
-            <div className="grid gap-2">
-              <FilterLabel>Property type</FilterLabel>
-              <div className="flex flex-wrap gap-2">
+        {(type === "residential" || activeCategory === "buy") && (
+          <div>
+            <FilterLabel>Bedrooms</FilterLabel>
+            <div className="mt-3 grid grid-cols-5 border-l border-t border-border">
+              {["", "1", "2", "3", "4"].map((v) => (
                 <button
+                  key={v}
                   type="button"
-                  onClick={() => setType("any")}
+                  onClick={() => setMinBedrooms(v)}
+                  aria-pressed={minBedrooms === v}
                   className={cn(
-                    "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
-                    type === "any"
-                      ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                      : "border-border bg-muted/50 text-muted-foreground hover:bg-muted"
+                    "border-b border-r border-border py-2.5 font-display text-lg leading-none transition-colors",
+                    minBedrooms === v ? "bg-ink text-ivory" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
-                  All types
+                  {v ? `${v}+` : <span className="font-sans text-[10px] uppercase tracking-[0.2em]">Any</span>}
                 </button>
-                {propertyTypes.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setType(t.slug)}
-                    className={cn(
-                      "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
-                      type === t.slug ? propertyTypeChipSelectedClass(t.slug) : propertyTypeChipIdleClass(t.slug)
-                    )}
-                  >
-                    {t.name}
-                  </button>
-                ))}
-              </div>
+              ))}
             </div>
-          )}
+          </div>
+        )}
 
-          {(type === "residential" || activeCategory === "buy") && (
-            <div className="grid gap-2">
-              <FilterLabel>Min bedrooms</FilterLabel>
-              <div className="flex gap-1.5">
-                {["", "1", "2", "3", "4"].map((v) => (
-                  <button
-                    key={v}
-                    onClick={() => setMinBedrooms(v)}
-                    className={cn(
-                      "flex-1 rounded-lg border py-2 text-xs font-semibold transition",
-                      minBedrooms === v
-                        ? "border-primary bg-primary text-white"
-                        : "border-border text-muted-foreground hover:bg-muted"
-                    )}
-                  >
-                    {v ? `${v}+` : "Any"}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {(type === "commercial" || type === "land" || type === "agricultural-land" || activeCategory === "plots") && (
-            <div className="grid gap-2">
-              <FilterLabel>Min area (sqft)</FilterLabel>
-              <Input
-                inputMode="numeric"
-                value={minAreaSqft}
-                onChange={(e) => setMinAreaSqft(e.target.value)}
-                placeholder="e.g. 1000"
-              />
-            </div>
-          )}
-
-          <div className="grid gap-2">
-            <FilterLabel>Search</FilterLabel>
+        {(type === "commercial" || type === "land" || type === "agricultural-land" || activeCategory === "plots") && (
+          <div>
+            <FilterLabel>Minimum area (sq ft)</FilterLabel>
             <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && apply()}
-              placeholder="e.g. 2 BHK, near Kadri Park…"
+              className="mt-3"
+              inputMode="numeric"
+              value={minAreaSqft}
+              onChange={(e) => setMinAreaSqft(e.target.value)}
+              placeholder="e.g. 1000"
             />
           </div>
+        )}
 
-          <Button onClick={apply} className="mt-1 h-10 w-full">
-            Apply filters
-            {appliedCount > 0 && (
-              <span className="ml-1.5 rounded-full bg-primary-foreground/15 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
-                {appliedCount}
-              </span>
-            )}
-          </Button>
+        <div>
+          <FilterLabel>Keywords</FilterLabel>
+          <Input
+            className="mt-3"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && apply()}
+            placeholder="Sea view, near Kadri Park…"
+          />
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            apply();
+            setRefineOpen(false);
+          }}
+          className="btn-lux w-full"
+        >
+          Show results
+        </button>
       </div>
+    </>
+  );
+
+  return (
+    <div>
+      {/* Intent tabs: instant navigation */}
+      <FilterLabel>I am looking to</FilterLabel>
+      <div className="mt-3 flex gap-6 border-b border-border">
+        {CATEGORIES.map((cat) => {
+          const active = activeCategory === cat.key;
+          return (
+            <button
+              key={cat.key}
+              type="button"
+              onClick={() => selectCategory(cat)}
+              aria-pressed={active}
+              className={cn(
+                "-mb-px border-b pb-3 text-[11px] font-semibold uppercase tracking-[0.22em] transition-colors",
+                active ? "border-gold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {cat.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setRefineOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={refineOpen}
+        className="mt-4 flex w-full items-center justify-between border border-border bg-card px-4 py-3.5 text-[11px] font-semibold uppercase tracking-[0.24em] text-foreground transition-colors hover:border-gold lg:hidden"
+      >
+        <span className="inline-flex items-center gap-3">
+          <SlidersHorizontal className="size-4 text-primary" strokeWidth={1.5} />
+          Filters
+          {appliedCount > 0 && (
+            <span className="inline-flex size-5 items-center justify-center bg-ink text-[10px] tracking-normal text-ivory">{appliedCount}</span>
+          )}
+        </span>
+        <span className="text-muted-foreground">
+          {appliedCount > 0 ? `${appliedCount} applied` : "Refine"}
+        </span>
+      </button>
+
+      {/* Desktop: inline panel. Phones: the same panel in a bottom sheet. */}
+      <div className="hidden lg:block">{panel}</div>
+      <Sheet open={refineOpen} onOpenChange={setRefineOpen}>
+        <SheetContent side="bottom" className="max-h-[88dvh] overflow-y-auto rounded-none px-6 pb-8 pt-2 lg:hidden">
+          <SheetHeader className="sr-only">
+            <SheetTitle>Filters</SheetTitle>
+            <SheetDescription>Refine the listings by neighbourhood, category, bedrooms, area and keywords.</SheetDescription>
+          </SheetHeader>
+          {panel}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
 
 function FilterLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <div className="text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
       {children}
     </div>
   );

@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
  * Adds a radial glow that follows the cursor inside its parent container.
  * Parent must have `position: relative` and `overflow: hidden`.
  */
-export function CursorGlow({ color = "rgba(15,123,108,0.08)" }: { color?: string }) {
+export function CursorGlow({ color = "rgba(201,168,106,0.08)" }: { color?: string }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

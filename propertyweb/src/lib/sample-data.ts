@@ -126,3 +126,11 @@ export const SAMPLE_TESTIMONIALS: SampleTestimonial[] = [
   { id: 2, name: "Rahul Hegde",    designation: "Property Investor",       comment: "The zero brokerage model saved me a lot. I dealt directly with the owner and closed the deal in 2 weeks. Great platform." },
   { id: 3, name: "Vikram Shenoy",  designation: "First-time Buyer, Kadri", comment: "As a first-time buyer, the listing verification and direct owner contact made the entire process smooth and trustworthy." },
 ];
+
+/**
+ * Sample listings/testimonials are a development aid for when the API is not running.
+ * They must never reach real visitors (fake properties, fake reviews, enquiries landing on
+ * the wrong real listing), so production only uses them when explicitly opted in.
+ */
+export const SAMPLE_FALLBACK_ENABLED =
+  process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_SAMPLE_DATA === "true";

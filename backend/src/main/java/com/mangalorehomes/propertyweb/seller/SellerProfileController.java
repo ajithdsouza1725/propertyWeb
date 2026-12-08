@@ -63,6 +63,13 @@ public class SellerProfileController {
       if (taken.isPresent()) {
         throw new IllegalArgumentException("Email already in use.");
       }
+      if (!em.equalsIgnoreCase(u.email == null ? "" : u.email)) {
+        if (req.currentPassword() == null
+            || req.currentPassword().isBlank()
+            || !passwordEncoder.matches(req.currentPassword(), u.passwordHash)) {
+          throw new IllegalArgumentException("Enter your current password to change your email.");
+        }
+      }
       u.email = em;
     }
     if (req.phone() != null && !req.phone().isBlank()) {
@@ -94,8 +101,7 @@ public class SellerProfileController {
     }
     authenticationManager.authenticate(
         new UsernamePasswordAuthenticationToken(identifier, req.currentPassword()));
-    u.passwordHash = passwordEncoder.encode(req.newPassword());
-    u.updatedAt = Instant.now();
+    u.setPassword(passwordEncoder.encode(req.newPassword()));
     users.save(u);
     return java.util.Map.of("ok", true);
   }

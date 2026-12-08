@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Separator } from "@/components/ui/separator";
 import { apiFetch } from "@/lib/api";
 import { adminDashboardApiEnabled } from "@/lib/admin-dev";
 import { useAccessToken } from "@/lib/use-access-token";
-import { Globe, Phone, Mail, Shield, Share2, BarChart3, Clock, CheckCircle2 } from "lucide-react";
+import { MessagingSettingsCard } from "@/components/admin/messaging-settings-card";
+import { Globe, Phone, Shield, Share2, BarChart3, CheckCircle2, Star } from "lucide-react";
 
 function str(v: unknown): string {
   if (v == null) return "";
@@ -31,8 +31,8 @@ const SITE_FIELDS: FieldDef[] = [
 ];
 
 const CONTACT_FIELDS: FieldDef[] = [
-  { key: "supportPhone", label: "Support phone", placeholder: "+91 98XX-XXX-XXX" },
-  { key: "supportEmail", label: "Support email", placeholder: "support@mangalorehomes.in" },
+  { key: "supportPhone", label: "Support phone", placeholder: "+91 98765 43210" },
+  { key: "supportEmail", label: "Support email", placeholder: "support@rohanreality.in" },
   { key: "whatsapp", label: "WhatsApp number", placeholder: "+919876543210" },
   { key: "address", label: "Office address", placeholder: "Mangalore, Karnataka, India" },
   { key: "operatingHours", label: "Operating hours", placeholder: "Mon–Sat, 9 AM – 7 PM" },
@@ -50,15 +50,27 @@ const LEGAL_FIELDS: FieldDef[] = [
   { key: "companyName", label: "Legal entity name", placeholder: "RohanReality Pvt. Ltd." },
 ];
 
+const REVIEW_FIELDS: FieldDef[] = [
+  { key: "googleReviewsUrl", label: "Google reviews link", placeholder: "https://g.page/r/.../review" },
+  { key: "googleRating", label: "Google rating (1–5)", placeholder: "4.8" },
+  { key: "googleReviewCount", label: "Number of Google reviews", placeholder: "120" },
+];
+
 const ANALYTICS_FIELDS: FieldDef[] = [
   { key: "googleAnalyticsId", label: "Google Analytics ID (GA4)", placeholder: "G-XXXXXXXXXX" },
 ];
 
-const SECTIONS = [
+const SECTIONS: { title: string; icon: typeof Globe; fields: FieldDef[]; note?: string }[] = [
   { title: "Site identity", icon: Globe, fields: SITE_FIELDS },
   { title: "Contact & support", icon: Phone, fields: CONTACT_FIELDS },
   { title: "Social media", icon: Share2, fields: SOCIAL_FIELDS },
   { title: "Legal & compliance", icon: Shield, fields: LEGAL_FIELDS },
+  {
+    title: "Google reviews",
+    icon: Star,
+    fields: REVIEW_FIELDS,
+    note: "Shown as a \u201c\u2605 4.8 on Google\u201d badge in the footer and on the About and Contact pages, only when the link and rating are both filled in. Copy the figures from your Google Business profile.",
+  },
   { title: "Analytics & tracking", icon: BarChart3, fields: ANALYTICS_FIELDS },
 ];
 
@@ -70,17 +82,23 @@ export default function AdminSettingsPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
+  // Everything stored in the "settings" section, including keys this page has no field for.
+  // The PUT replaces the whole section, so saves merge the form into this instead of dropping them.
+  const [stored, setStored] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    if (!apiOk) { setLoading(false); return; }
+    // Signed out: nothing to load (every control is disabled via !apiOk anyway).
+    if (!apiOk) return;
     apiFetch<Record<string, unknown>>("/api/admin/cms/settings", { token: token ?? undefined })
       .then((m) => {
         if (!mounted) return;
+        const p = m ?? {};
+        setStored(p);
         const f: Record<string, string> = {};
         for (const s of SECTIONS) {
           for (const field of s.fields) {
-            f[field.key] = str(m[field.key]);
+            f[field.key] = str(p[field.key]);
           }
         }
         setForm(f);
@@ -92,15 +110,25 @@ export default function AdminSettingsPage() {
 
   async function handleSave() {
     if (!apiOk || saving) return;
+    if (!stored) {
+      // Saving without the stored values would wipe them.
+      setError("Settings did not load, so saving is blocked to avoid overwriting them. Reload the page and try again.");
+      return;
+    }
     setSaving(true);
     setError(null);
     setSaved(false);
     try {
-      const body: Record<string, string> = {};
+      const body: Record<string, unknown> = { ...stored };
       for (const [k, v] of Object.entries(form)) {
         body[k] = v.trim();
       }
-      await apiFetch("/api/admin/cms/settings", { token: token ?? undefined, method: "PUT", body });
+      const savedPayload = await apiFetch<Record<string, unknown>>("/api/admin/cms/settings", {
+        token: token ?? undefined,
+        method: "PUT",
+        body,
+      });
+      setStored(savedPayload ?? body);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (e: unknown) {
@@ -139,6 +167,7 @@ export default function AdminSettingsPage() {
                 <Icon className="size-5 text-muted-foreground" />
                 <h2 className="text-base font-bold">{section.title}</h2>
               </div>
+              {section.note && <p className="-mt-3 mb-5 text-sm text-muted-foreground">{section.note}</p>}
               <div className="grid gap-4 sm:grid-cols-2">
                 {section.fields.map((field) => (
                   <div key={field.key} className={field.type === "textarea" ? "sm:col-span-2" : ""}>
@@ -168,6 +197,8 @@ export default function AdminSettingsPage() {
           </Card>
         );
       })}
+
+      <MessagingSettingsCard enabled={apiOk} />
 
       <div className="flex justify-end">
         <Button disabled={saving || loading || !apiOk} onClick={handleSave} className="min-w-[120px]">

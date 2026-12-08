@@ -13,18 +13,27 @@ import { apiFetch } from "@/lib/api";
 import { adminDashboardApiEnabled } from "@/lib/admin-dev";
 import { useAccessToken } from "@/lib/use-access-token";
 
+type AdminAmenity = {
+  id: number;
+  name: string;
+  icon?: string | null;
+  isActive: boolean;
+};
+
+const NO_ROWS: AdminAmenity[] = [];
+
 export default function AdminAmenitiesPage() {
   const token = useAccessToken();
   const apiOk = adminDashboardApiEnabled(token);
-  const [rows, setRows] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [fetchedRows, setRows] = useState<AdminAmenity[]>([]);
+  const rows = apiOk ? fetchedRows : NO_ROWS;
   const [q, setQ] = useState("");
   const [active, setActive] = useState<string>("any");
 
   const confirm = useConfirm();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [mode, setMode] = useState<"create" | "edit">("create");
-  const [editing, setEditing] = useState<any | null>(null);
+  const [editing, setEditing] = useState<AdminAmenity | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
@@ -40,18 +49,18 @@ export default function AdminAmenitiesPage() {
     return true;
   }, [apiOk, form.name]);
 
+  // Loading is derived from the filters of the last finished request.
+  const loadKey = `${token}|${q}|${active}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const loading = apiOk && loadedKey !== loadKey;
+
   useEffect(() => {
     let mounted = true;
-    if (!apiOk) {
-      setRows([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+    if (!apiOk) return;
     const params = new URLSearchParams();
     if (q.trim()) params.set("q", q.trim());
     if (active !== "any") params.set("active", active);
-    apiFetch<any[]>(`/api/admin/amenities${params.toString() ? `?${params.toString()}` : ""}`, {
+    apiFetch<AdminAmenity[]>(`/api/admin/amenities${params.toString() ? `?${params.toString()}` : ""}`, {
       token: token ?? undefined,
     })
       .then((r) => {
@@ -64,19 +73,19 @@ export default function AdminAmenitiesPage() {
       })
       .finally(() => {
         if (!mounted) return;
-        setLoading(false);
+        setLoadedKey(loadKey);
       });
     return () => {
       mounted = false;
     };
-  }, [token, q, active, apiOk]);
+  }, [token, q, active, apiOk, loadKey]);
 
   async function refresh() {
     if (!apiOk) return;
     const params = new URLSearchParams();
     if (q.trim()) params.set("q", q.trim());
     if (active !== "any") params.set("active", active);
-    const r = await apiFetch<any[]>(`/api/admin/amenities${params.toString() ? `?${params.toString()}` : ""}`, {
+    const r = await apiFetch<AdminAmenity[]>(`/api/admin/amenities${params.toString() ? `?${params.toString()}` : ""}`, {
       token: token ?? undefined,
     });
     setRows(r);
@@ -116,7 +125,7 @@ export default function AdminAmenitiesPage() {
               value={form.icon}
               onChange={(e) => setForm((p) => ({ ...p, icon: e.target.value }))}
             />
-            <Select value={form.isActive} onValueChange={(v) => setForm((p) => ({ ...p, isActive: v as any }))}>
+            <Select value={form.isActive} onValueChange={(v) => setForm((p) => ({ ...p, isActive: v as "yes" | "no" }))}>
               <SelectTrigger className="h-11">
                 <SelectValue placeholder="Active" />
               </SelectTrigger>

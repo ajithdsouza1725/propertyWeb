@@ -135,17 +135,13 @@ public class BootstrapUsersRunner implements CommandLineRunner {
 
     var existing = users.findByEmailIgnoreCase(email);
     if (existing.isPresent()) {
-      // Respect existing admin account; only ensure role + status are correct so a demoted
-      // or suspended admin can be recovered by an operator setting BOOTSTRAP_ADMIN_EMAIL.
-      var u = existing.get();
-      boolean changed = false;
-      if (u.role != UserRole.admin) { u.role = UserRole.admin; changed = true; }
-      if (u.status != UserStatus.active) { u.status = UserStatus.active; changed = true; }
-      if (u.fullName == null || u.fullName.isBlank()) { u.fullName = "Admin"; changed = true; }
-      if (changed) {
-        u.updatedAt = Instant.now();
-        users.save(u);
-        log.info("[bootstrap] Existing admin {} role/status normalized; password untouched.", email);
+      // Never promote or unblock an existing account from config: anyone could sign up with
+      // the configured email before the admin exists and become admin on the next deploy.
+      if (existing.get().role != UserRole.admin) {
+        log.error(
+            "[bootstrap] {} belongs to a non-admin account; refusing to promote it. Use a different "
+                + "BOOTSTRAP_ADMIN_EMAIL or change the role deliberately in the database.",
+            email);
       }
       return;
     }

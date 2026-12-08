@@ -29,6 +29,18 @@ public class LocalityEntity {
   @Column(name = "image_url")
   public String imageUrl;
 
+  /** Area guide (V21). List fields hold one item per line. All optional. */
+  @Column(name = "guide_intro")
+  public String guideIntro;
+
+  public String schools;
+
+  public String hospitals;
+
+  public String commute;
+
+  public String upcoming;
+
   @Column(name = "is_featured", nullable = false)
   public boolean isFeatured = false;
 

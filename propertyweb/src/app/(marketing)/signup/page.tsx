@@ -1,22 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { AuthShell } from "@/components/site/auth-shell";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { apiFetch, getApiErrorMessage } from "@/lib/api";
 import { notifyAuthChanged } from "@/lib/auth";
-import {
-  Home,
-  Building2,
-  Eye,
-  EyeOff,
-  User,
-  Mail,
-  Phone,
-  Lock,
-  ArrowRight,
-  CheckCircle2,
-} from "lucide-react";
+import { trackEvent } from "@/lib/track";
+import { Home, Building2, Eye, EyeOff, User, Mail, Phone, Lock, ArrowRight } from "lucide-react";
 
 type Path = "buyer" | "seller";
 
@@ -83,7 +74,7 @@ function Field({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           autoComplete={autoComplete}
-          className="h-11 w-full rounded-xl border bg-muted/40 pl-10 pr-10 text-sm transition-colors placeholder:text-muted-foreground/50 focus:border-primary/40 focus:bg-background focus:outline-none"
+          className="h-11 w-full rounded-sm border bg-card pl-10 pr-10 text-sm transition-colors placeholder:text-muted-foreground/50 focus:border-gold focus:outline-none"
         />
         {isPassword && (
           <button
@@ -102,9 +93,18 @@ function Field({
   );
 }
 
+const noopSubscribe = () => () => {};
+function readUrlPath(): Path | null {
+  return new URLSearchParams(window.location.search).get("type") === "seller" ? "seller" : null;
+}
+
 export default function SignupPage() {
   const router = useRouter();
-  const [path, setPath] = useState<Path>("buyer");
+  // "List your property" links open the form on the seller option (/signup?type=seller).
+  // Read on the client only; the user's own choice wins afterwards.
+  const urlPath = useSyncExternalStore(noopSubscribe, readUrlPath, () => null);
+  const [chosenPath, setPath] = useState<Path | null>(null);
+  const path: Path = chosenPath ?? urlPath ?? "buyer";
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -150,6 +150,7 @@ export default function SignupPage() {
         return;
       }
       notifyAuthChanged();
+      trackEvent("sign_up", { method: "email" });
       setSuccess(true);
       router.refresh();
       const role = (loginData.role ?? "").toLowerCase();
@@ -164,17 +165,25 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="flex min-h-dvh items-start justify-center bg-background px-4 py-14">
-      <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-black tracking-tight md:text-3xl">Create your account</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Choose how you&apos;d like to use RohanReality
-          </p>
-        </div>
-
+    <AuthShell
+      eyebrow="Create account"
+      title="Join the"
+      accent="house"
+      lead="Choose how you would like to use RohanReality."
+      panelTitle="Create your"
+      panelAccent="free account"
+      panelNote="Buyers save and follow residences. Owners and agents present property to verified, serious enquirers."
+      footer={
+        <>
+          By creating an account you agree to our{" "}
+          <Link href="/terms" className="underline underline-offset-4 hover:text-foreground">Terms</Link> and{" "}
+          <Link href="/privacy" className="underline underline-offset-4 hover:text-foreground">Privacy Policy</Link>.
+        </>
+      }
+    >
+      <div>
         {/* Path selector — two clean option cards, no ad-hoc gradients */}
-        <div className="mb-6 grid grid-cols-2 gap-3" role="radiogroup" aria-label="Account type">
+        <div className="mb-8 grid grid-cols-2 gap-3" role="radiogroup" aria-label="Account type">
           {(Object.entries(PATH_CONFIG) as [Path, typeof PATH_CONFIG.buyer][]).map(([key, c]) => {
             const Ic = c.icon;
             const active = path === key;
@@ -186,23 +195,14 @@ export default function SignupPage() {
                 aria-checked={active}
                 onClick={() => setPath(key)}
                 className={[
-                  "flex flex-col items-start gap-3 rounded-2xl border bg-card p-4 text-left transition-all",
-                  active
-                    ? "border-primary shadow-lift ring-1 ring-primary"
-                    : "border-border shadow-card hover:border-primary/30",
+                  "flex flex-col items-start gap-4 border p-5 text-left transition-colors",
+                  active ? "border-ink bg-ink text-ivory" : "border-border bg-card hover:border-gold",
                 ].join(" ")}
               >
-                <div
-                  className={[
-                    "flex size-9 items-center justify-center rounded-xl transition-colors",
-                    active ? "bg-primary text-primary-foreground" : `bg-muted ${accentClass}`,
-                  ].join(" ")}
-                >
-                  <Ic className="size-4" />
-                </div>
+                <Ic className={`size-4 ${active ? "text-gold" : accentClass}`} strokeWidth={1.25} />
                 <div>
-                  <div className="text-sm font-semibold leading-snug">{c.title}</div>
-                  <div className="mt-0.5 text-xs leading-snug text-muted-foreground">{c.desc}</div>
+                  <div className="font-display text-xl leading-tight">{c.title}</div>
+                  <div className={`mt-1 text-xs leading-snug ${active ? "text-ivory/60" : "text-muted-foreground"}`}>{c.desc}</div>
                 </div>
               </button>
             );
@@ -213,18 +213,18 @@ export default function SignupPage() {
         <ul className="mb-5 flex flex-wrap gap-x-4 gap-y-1.5">
           {cfg.perks.map((p) => (
             <li key={p} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
+              <span aria-hidden className="h-px w-3 bg-gold" />
               {p}
             </li>
           ))}
         </ul>
 
         {/* Form */}
-        <div className="rounded-2xl border bg-card p-6 shadow-card md:p-7">
+        <div className="border border-border bg-card p-7 md:p-8">
           {error && (
             <div
               role="alert"
-              className="mb-5 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+              className="mb-5 border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
             >
               {error}
             </div>
@@ -232,7 +232,7 @@ export default function SignupPage() {
           {success && (
             <div
               role="status"
-              className="mb-5 rounded-xl border border-emerald-600/30 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+              className="mb-5 border border-gold/40 bg-accent-soft px-4 py-3 text-sm text-primary"
             >
               Account created — signing you in…
             </div>
@@ -284,11 +284,11 @@ export default function SignupPage() {
             <button
               onClick={handleSignup}
               disabled={loading || !canSubmit}
-              className="mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white shadow-lift transition-all hover:-translate-y-px hover:bg-primary/90 active:translate-y-0 disabled:pointer-events-none disabled:opacity-50"
+              className="mt-1 btn-lux w-full disabled:pointer-events-none disabled:opacity-40"
             >
               {loading ? (
                 <>
-                  <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                  <span className="size-4 animate-spin rounded-full border border-ivory/30 border-t-ivory" />
                   Creating account…
                 </>
               ) : (
@@ -299,26 +299,15 @@ export default function SignupPage() {
             </button>
           </div>
 
-          <p className="mt-6 border-t pt-5 text-center text-sm text-muted-foreground">
-            Already have an account?{" "}
-            <Link href="/login" className="font-semibold text-primary hover:underline">
+          <p className="mt-8 border-t border-border pt-6 text-sm text-muted-foreground">
+            Already registered?{" "}
+            <Link href="/login" className="link-lux ml-2">
               Sign in
             </Link>
           </p>
         </div>
 
-        <p className="mt-5 text-center text-xs text-muted-foreground">
-          By creating an account you agree to our{" "}
-          <Link href="/terms" className="underline-offset-4 hover:text-foreground hover:underline">
-            Terms
-          </Link>{" "}
-          and{" "}
-          <Link href="/privacy" className="underline-offset-4 hover:text-foreground hover:underline">
-            Privacy Policy
-          </Link>
-          .
-        </p>
       </div>
-    </div>
+    </AuthShell>
   );
 }

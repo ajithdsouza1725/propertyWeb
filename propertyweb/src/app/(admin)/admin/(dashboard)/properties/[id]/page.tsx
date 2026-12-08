@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useCallback } from "react";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { ApprovalBox } from "@/components/admin/approval-box";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent as EditDialogContent, DialogHeader as EditDialogHeader, DialogTitle as EditDialogTitle } from "@/components/ui/dialog";
@@ -11,7 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { formatINR } from "@/lib/format";
+import { formatCalendarDate, formatDateTime, formatINR } from "@/lib/format";
+import { VERIFICATION_DOCS, availabilityLabel, videoEmbed } from "@/lib/listing-media";
 import { apiFetch, getApiErrorMessage, mediaAbsoluteUrl } from "@/lib/api";
 import { propertyTypeBadgeClass } from "@/lib/property-type-style";
 import { cn } from "@/lib/utils";
@@ -30,13 +32,113 @@ import {
   Mail,
   MapPin,
   Eye,
-  Image,
+  Image as ImageIcon,
   CheckCircle2,
   XCircle,
   Clock,
   Pencil,
-  Trash2,
+  ShieldCheck,
+  Video,
+  LayoutGrid,
 } from "lucide-react";
+
+type AdminPropertyImage = {
+  id: number;
+  imageUrl: string;
+  altText?: string | null;
+};
+
+type AdminPropertyDetail = {
+  id: number;
+  title: string;
+  slug?: string | null;
+  description?: string | null;
+  purpose?: string | null;
+  approvalStatus: string;
+  rejectionReason?: string | null;
+  isFeatured?: boolean;
+  isVerified?: boolean;
+  price?: number | null;
+  securityDeposit?: number | null;
+  areaSqft?: number | null;
+  carpetAreaSqft?: number | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  parkingCount?: number | null;
+  floorNumber?: number | null;
+  totalFloors?: number | null;
+  propertyAge?: number | null;
+  viewsCount?: number | null;
+  addressLine?: string | null;
+  locality?: string | null;
+  city?: string | null;
+  pincode?: string | null;
+  propertyType?: string | null;
+  propertyTypeSlug?: string | null;
+  furnishingStatus?: string | null;
+  facing?: string | null;
+  possessionStatus?: string | null;
+  ownershipType?: string | null;
+  sellerName?: string | null;
+  sellerBusinessName?: string | null;
+  sellerEmail?: string | null;
+  sellerPhone?: string | null;
+  sellerRole?: string | null;
+  images?: AdminPropertyImage[];
+  amenities?: string[];
+  listingCode?: string | null;
+  availableFrom?: string | null;
+  videoUrl?: string | null;
+  floorPlanUrls?: string[];
+  verifiedAt?: string | null;
+  verifiedByName?: string | null;
+  /** Full checklist: every doc key with true/false. */
+  verificationDocs?: Record<string, boolean> | null;
+  verificationNotes?: string | null;
+};
+
+type VerificationResponse = Pick<
+  AdminPropertyDetail,
+  "isVerified" | "verifiedAt" | "verifiedByName" | "verificationDocs" | "verificationNotes"
+>;
+
+type PropertyEnquiry = {
+  id: number;
+  buyerName?: string | null;
+  buyerPhone?: string | null;
+  buyerEmail?: string | null;
+  message?: string | null;
+  status?: string | null;
+  assignedSellerName?: string | null;
+  createdAt?: string | null;
+};
+
+type SimilarListing = {
+  id: number;
+  title: string;
+  locality?: string | null;
+  price: number;
+  approvalStatus?: string | null;
+};
+
+/** Edit dialog state; numeric inputs hold "" while empty. */
+type AdminPropertyEditForm = {
+  title?: string;
+  description?: string;
+  price?: number | "";
+  areaSqft?: number | "";
+  bedrooms?: number | "";
+  bathrooms?: number | "";
+  addressLine?: string;
+  city?: string;
+  furnishingStatus?: string | null;
+  isFeatured?: boolean;
+  /** yyyy-MM-dd or "" to clear. */
+  availableFrom?: string;
+  videoUrl?: string;
+};
+
+const NO_ENQUIRIES: PropertyEnquiry[] = [];
 
 function DetailRow({ label, value }: { label: string; value?: string | number | null }) {
   if (!value && value !== 0) return null;
@@ -59,55 +161,67 @@ function approvalBadge(status: string) {
   }
 }
 
-export default function AdminPropertyReviewPage({ params }: { params: { id: string } }) {
+export default function AdminPropertyReviewPage() {
+  const params = useParams<{ id: string }>();
   const token = useAccessToken();
   const apiOk = adminDashboardApiEnabled(token);
-  const [property, setProperty] = useState<any | null>(null);
-  const [enquiries, setEnquiries] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [enquiriesLoading, setEnquiriesLoading] = useState(false);
-  const [enquiriesError, setEnquiriesError] = useState<string | null>(null);
+  const [property, setProperty] = useState<AdminPropertyDetail | null>(null);
   const [editOpen, setEditOpen] = useState(false);
-  const [editForm, setEditForm] = useState<Record<string, any>>({});
+  const [editForm, setEditForm] = useState<AdminPropertyEditForm>({});
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
-  const [similar, setSimilar] = useState<any[]>([]);
+  const [similar, setSimilar] = useState<SimilarListing[]>([]);
   const confirm = useConfirm();
 
-  // Next.js 16: params may be a Promise in some contexts. We extract the id
-  // safely — if it's already a plain object (client component re-render), use it directly.
-  const propertyId = typeof params === "object" && "id" in params ? params.id : "";
+  const propertyId = params?.id ?? "";
+
+  // Loading is derived from the key of the last finished property request.
+  const loadKey = `${token}|${propertyId}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const loading = apiOk && !!propertyId && loadedKey !== loadKey;
 
   useEffect(() => {
     let mounted = true;
-    if (!apiOk || !propertyId) { setLoading(false); return; }
-    setLoading(true);
-    apiFetch(`/api/admin/properties/${propertyId}`, { token: token ?? undefined })
+    if (!apiOk || !propertyId) return;
+    apiFetch<AdminPropertyDetail>(`/api/admin/properties/${propertyId}`, { token: token ?? undefined })
       .then((r) => { if (!mounted) return; setProperty(r); })
       .catch(() => { if (!mounted) return; setProperty(null); })
-      .finally(() => { if (!mounted) return; setLoading(false); });
+      .finally(() => { if (!mounted) return; setLoadedKey(loadKey); });
     return () => { mounted = false; };
-  }, [token, propertyId, apiOk]);
+  }, [token, propertyId, apiOk, loadKey]);
 
   // Load similar / duplicate listings
   useEffect(() => {
     if (!apiOk || !property?.id) return;
-    apiFetch<any[]>(`/api/admin/properties/${property.id}/similar`, { token: token ?? undefined })
+    apiFetch<SimilarListing[]>(`/api/admin/properties/${property.id}/similar`, { token: token ?? undefined })
       .then((r) => setSimilar(Array.isArray(r) ? r : []))
       .catch(() => setSimilar([]));
   }, [token, property?.id, apiOk]);
 
+  // Buyer leads for this property, keyed by token + property id (empty when there is no property).
+  const enquiriesKey = apiOk && property?.id ? `${token}|${property.id}` : null;
+  const [enquiriesResult, setEnquiriesResult] = useState<
+    { key: string; rows: PropertyEnquiry[]; error: string | null } | null
+  >(null);
+  const enquiriesReady = enquiriesKey !== null && enquiriesResult?.key === enquiriesKey;
+  const enquiries = enquiriesReady ? enquiriesResult.rows : NO_ENQUIRIES;
+  const enquiriesError = enquiriesReady ? enquiriesResult.error : null;
+  const enquiriesLoading = enquiriesKey !== null && !enquiriesReady;
+
   useEffect(() => {
     let mounted = true;
-    if (!apiOk || !property?.id) { setEnquiries([]); return; }
-    setEnquiriesLoading(true);
-    setEnquiriesError(null);
-    apiFetch<any[]>(`/api/admin/properties/${property.id}/enquiries`, { token: token ?? undefined })
-      .then((r) => { if (!mounted) return; setEnquiries(Array.isArray(r) ? r : []); })
-      .catch((e: unknown) => { if (!mounted) return; setEnquiriesError(getApiErrorMessage(e, "Could not load enquiries.")); setEnquiries([]); })
-      .finally(() => { if (!mounted) return; setEnquiriesLoading(false); });
+    if (!enquiriesKey || !property?.id) return;
+    apiFetch<PropertyEnquiry[]>(`/api/admin/properties/${property.id}/enquiries`, { token: token ?? undefined })
+      .then((r) => {
+        if (!mounted) return;
+        setEnquiriesResult({ key: enquiriesKey, rows: Array.isArray(r) ? r : [], error: null });
+      })
+      .catch((e: unknown) => {
+        if (!mounted) return;
+        setEnquiriesResult({ key: enquiriesKey, rows: [], error: getApiErrorMessage(e, "Could not load enquiries.") });
+      });
     return () => { mounted = false; };
-  }, [token, property?.id, apiOk]);
+  }, [token, property?.id, enquiriesKey]);
 
   if (!apiOk) {
     return <div className="py-10 text-center text-sm text-muted-foreground">Please login as admin.</div>;
@@ -125,7 +239,7 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
     return <div className="py-10 text-center text-sm text-muted-foreground">Property not found.</div>;
   }
 
-  const images: any[] = property.images ?? [];
+  const images: AdminPropertyImage[] = property.images ?? [];
   const amenities: string[] = property.amenities ?? [];
 
   return (
@@ -143,11 +257,17 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
           <div className="flex flex-wrap items-center gap-2 mb-1">
             {approvalBadge(property.approvalStatus)}
             {property.isFeatured && <Badge className="bg-yellow-100 text-yellow-800 border-yellow-200">Featured</Badge>}
+            {property.isVerified && property.verifiedAt && (
+              <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200"><ShieldCheck className="size-3 mr-1" />Verified</Badge>
+            )}
             {property.purpose && (
               <Badge variant="outline" className="capitalize">{property.purpose.toLowerCase()}</Badge>
             )}
           </div>
           <h1 className="text-2xl font-bold tracking-tight">{property.title}</h1>
+          {property.listingCode && (
+            <p className="mt-1 font-mono text-xs tracking-wider text-muted-foreground">{property.listingCode}</p>
+          )}
           <p className="mt-1 text-sm text-muted-foreground flex items-center gap-1">
             <MapPin className="size-3.5" />
             {[property.addressLine, property.locality, property.city].filter(Boolean).join(", ")}
@@ -172,12 +292,13 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
             <Card>
               <CardContent className="p-4">
                 <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                  <Image className="size-4 text-muted-foreground" />
+                  <ImageIcon className="size-4 text-muted-foreground" />
                   Photos ({images.length})
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {images.map((img, i) => (
                     <a key={img.id} href={mediaAbsoluteUrl(img.imageUrl)} target="_blank" rel="noopener noreferrer">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={mediaAbsoluteUrl(img.imageUrl)}
                         alt={img.altText ?? `Photo ${i + 1}`}
@@ -258,6 +379,10 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
                   <DetailRow label="Ownership" value={property.ownershipType} />
                   <DetailRow label="Property Age" value={property.propertyAge != null ? `${property.propertyAge} yrs` : null} />
                   <DetailRow label="Security Deposit" value={property.securityDeposit ? formatINR(Number(property.securityDeposit)) : null} />
+                  <DetailRow
+                    label="Available from"
+                    value={property.availableFrom ? `${formatCalendarDate(property.availableFrom)} (${availabilityLabel(property.availableFrom)?.toLowerCase()})` : null}
+                  />
                   <DetailRow label="Views" value={property.viewsCount} />
                 </div>
               </div>
@@ -274,6 +399,42 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
               )}
             </CardContent>
           </Card>
+
+          {/* Video + floor plans */}
+          {(property.videoUrl || (property.floorPlanUrls ?? []).length > 0) && (
+            <Card>
+              <CardContent className="p-5 space-y-4">
+                {property.videoUrl && (
+                  <div>
+                    <div className="mb-2 font-semibold text-sm flex items-center gap-2">
+                      <Video className="size-4 text-muted-foreground" /> Video walkthrough
+                    </div>
+                    <a href={property.videoUrl} target="_blank" rel="noopener noreferrer" className="break-all text-sm text-blue-600 hover:underline">
+                      {property.videoUrl}
+                    </a>
+                    {!videoEmbed(property.videoUrl) && (
+                      <p className="mt-1 text-xs text-amber-700">This link cannot be embedded on the public page.</p>
+                    )}
+                  </div>
+                )}
+                {(property.floorPlanUrls ?? []).length > 0 && (
+                  <div>
+                    <div className="mb-2 font-semibold text-sm flex items-center gap-2">
+                      <LayoutGrid className="size-4 text-muted-foreground" /> Floor plans ({property.floorPlanUrls?.length})
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {(property.floorPlanUrls ?? []).map((u, i) => (
+                        <a key={u} href={mediaAbsoluteUrl(u)} target="_blank" rel="noopener noreferrer">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={mediaAbsoluteUrl(u)} alt={`Floor plan ${i + 1}`} className="aspect-video w-full rounded-xl border bg-white object-contain hover:opacity-90 transition-opacity" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Amenities */}
           {amenities.length > 0 && (
@@ -296,7 +457,7 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
                 <User className="size-4 text-muted-foreground" />
                 Buyer Leads ({enquiries.length})
               </div>
-              <p className="mb-4 text-xs text-muted-foreground">All enquiries submitted on this listing's public page.</p>
+              <p className="mb-4 text-xs text-muted-foreground">All enquiries submitted on this listing&apos;s public page.</p>
               {enquiriesError && (
                 <div className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{enquiriesError}</div>
               )}
@@ -394,12 +555,21 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
               initialReason={property.rejectionReason ?? null}
               onChanged={(next) => {
                 // Update local property state so badges/buttons refresh immediately
-                setProperty((prev: any) => prev ? {
+                setProperty((prev) => prev ? {
                   ...prev,
                   approvalStatus: next.approvalStatus,
                   rejectionReason: next.rejectionReason ?? prev.rejectionReason,
                 } : prev);
               }}
+            />
+
+            <VerificationCard
+              key={`${property.id}|${property.verifiedAt ?? ""}|${property.approvalStatus}`}
+              propertyId={Number(property.id)}
+              approved={property.approvalStatus === "approved"}
+              token={token ?? undefined}
+              initial={property}
+              onSaved={(r) => setProperty((prev) => (prev ? { ...prev, ...r } : prev))}
             />
 
             {/* Duplicate / Similar Listings Warning */}
@@ -412,7 +582,7 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
                   </div>
                   <p className="text-xs text-amber-800 mb-3">Same locality + type with similar price/area. Review before approving.</p>
                   <div className="space-y-2">
-                    {similar.map((s: any) => (
+                    {similar.map((s) => (
                       <Link
                         key={s.id}
                         href={`/admin/properties/${s.id}`}
@@ -446,7 +616,8 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
                   city: property.city ?? "",
                   furnishingStatus: property.furnishingStatus ?? "",
                   isFeatured: property.isFeatured ?? false,
-                  isVerified: property.isVerified ?? false,
+                  availableFrom: property.availableFrom ?? "",
+                  videoUrl: property.videoUrl ?? "",
                 });
                 setEditOpen(true);
               }}
@@ -562,15 +733,29 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
                 <option value="unfurnished">Unfurnished</option>
               </select>
             </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="grid gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Available from</span>
+                <Input type="date" value={editForm.availableFrom ?? ""} onChange={(e) => setEditForm({ ...editForm, availableFrom: e.target.value })} />
+                <span className="text-[11px] text-muted-foreground">Rent listings. Leave empty if not set.</span>
+              </label>
+              <label className="grid gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Video link</span>
+                <Input
+                  type="url"
+                  placeholder="https://youtu.be/…"
+                  value={editForm.videoUrl ?? ""}
+                  onChange={(e) => setEditForm({ ...editForm, videoUrl: e.target.value })}
+                />
+                <span className="text-[11px] text-muted-foreground">https YouTube or Vimeo only.</span>
+              </label>
+            </div>
             <div className="flex items-center gap-4">
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={editForm.isFeatured ?? false} onChange={(e) => setEditForm({ ...editForm, isFeatured: e.target.checked })} className="size-4 rounded border accent-primary" />
                 Featured
               </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={editForm.isVerified ?? false} onChange={(e) => setEditForm({ ...editForm, isVerified: e.target.checked })} className="size-4 rounded border accent-primary" />
-                Verified
-              </label>
+              <span className="text-xs text-muted-foreground">Verification is managed in the Verification card.</span>
             </div>
             <div className="flex justify-end gap-2 mt-2">
               <Button variant="outline" onClick={() => setEditOpen(false)} disabled={editSaving}>Cancel</Button>
@@ -583,10 +768,10 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
                     await apiFetch(`/api/admin/properties/${property.id}`, {
                       token: token ?? undefined,
                       method: "PUT",
-                      body: editForm,
+                      body: { ...editForm, availableFrom: editForm.availableFrom || null, videoUrl: editForm.videoUrl?.trim() || null },
                     });
                     setEditOpen(false);
-                    const fresh = await apiFetch(`/api/admin/properties/${property.id}`, { token: token ?? undefined });
+                    const fresh = await apiFetch<AdminPropertyDetail>(`/api/admin/properties/${property.id}`, { token: token ?? undefined });
                     setProperty(fresh);
                   } catch (e: unknown) {
                     setEditError(getApiErrorMessage(e, "Failed to save changes."));
@@ -600,5 +785,126 @@ export default function AdminPropertyReviewPage({ params }: { params: { id: stri
         </EditDialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function VerificationCard({
+  propertyId,
+  approved,
+  token,
+  initial,
+  onSaved,
+}: {
+  propertyId: number;
+  approved: boolean;
+  token?: string;
+  initial: AdminPropertyDetail;
+  onSaved: (r: VerificationResponse) => void;
+}) {
+  const [docs, setDocs] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(VERIFICATION_DOCS.map((d) => [d.key, Boolean(initial.verificationDocs?.[d.key])])),
+  );
+  const [notes, setNotes] = useState(initial.verificationNotes ?? "");
+  const [saving, setSaving] = useState<null | "save" | "verify" | "unverify">(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const isVerified = Boolean(initial.isVerified && initial.verifiedAt);
+  const checkedCount = Object.values(docs).filter(Boolean).length;
+
+  async function submit(verified: boolean | null, mode: "save" | "verify" | "unverify") {
+    setSaving(mode);
+    setError(null);
+    setSaved(null);
+    try {
+      const r = await apiFetch<VerificationResponse>(`/api/admin/properties/${propertyId}/verification`, {
+        token,
+        method: "POST",
+        // verified null keeps the current verified state and just saves the checklist and notes.
+        body: { docs, notes, verified },
+      });
+      onSaved(r);
+      setSaved(mode === "verify" ? "Marked verified." : mode === "unverify" ? "Verification removed." : "Checklist saved.");
+    } catch (e: unknown) {
+      setError(getApiErrorMessage(e, "Could not save verification."));
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  return (
+    <Card className={isVerified ? "border-emerald-200" : undefined}>
+      <CardContent className="p-4">
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <ShieldCheck className={cn("size-4", isVerified ? "text-emerald-600" : "text-muted-foreground")} />
+            Verification
+          </span>
+          {isVerified ? (
+            <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200">Verified</Badge>
+          ) : (
+            <Badge variant="outline">Not verified</Badge>
+          )}
+        </div>
+        {isVerified && (
+          <p className="mb-3 text-xs text-muted-foreground">
+            {formatDateTime(initial.verifiedAt)}{initial.verifiedByName ? ` by ${initial.verifiedByName}` : ""}
+          </p>
+        )}
+        <div className="mt-3 space-y-2">
+          {VERIFICATION_DOCS.map((d) => (
+            <label key={d.key} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={docs[d.key] ?? false}
+                onChange={(e) => setDocs((prev) => ({ ...prev, [d.key]: e.target.checked }))}
+                className="size-4 rounded border accent-primary"
+              />
+              {d.label}
+            </label>
+          ))}
+        </div>
+        <label className="mt-3 grid gap-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Internal notes</span>
+          <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Never shown publicly" />
+        </label>
+        {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
+        {saved && <p className="mt-2 text-xs text-emerald-700">{saved}</p>}
+        {!approved && !isVerified && (
+          <p className="mt-2 text-xs text-muted-foreground">Approve the listing before marking it verified.</p>
+        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {isVerified ? (
+            <>
+              <Button size="sm" variant="outline" disabled={saving != null} onClick={() => submit(true, "verify")}>
+                {saving === "verify" ? "Saving…" : "Save and re-stamp"}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive hover:text-destructive"
+                disabled={saving != null}
+                onClick={() => submit(false, "unverify")}
+              >
+                {saving === "unverify" ? "Removing…" : "Remove verification"}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                disabled={saving != null || !approved || checkedCount === 0}
+                onClick={() => submit(true, "verify")}
+              >
+                {saving === "verify" ? "Saving…" : "Mark verified"}
+              </Button>
+              <Button size="sm" variant="outline" disabled={saving != null} onClick={() => submit(null, "save")}>
+                {saving === "save" ? "Saving…" : "Save checklist"}
+              </Button>
+            </>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

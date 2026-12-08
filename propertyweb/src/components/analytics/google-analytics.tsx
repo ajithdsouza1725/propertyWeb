@@ -1,4 +1,5 @@
 import Script from "next/script";
+import { ContactClickTracker } from "@/components/analytics/contact-click-tracker";
 
 /**
  * Google Analytics 4 (gtag.js). Set NEXT_PUBLIC_GA_ID=G-XXXXXXXXXX in .env.local.
@@ -10,6 +11,8 @@ export function GoogleAnalytics() {
 
   return (
     <>
+      {/* Fires phone_click / whatsapp_click for every tel: and wa.me link (see lib/track.ts). */}
+      <ContactClickTracker />
       <Script
         src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
         strategy="afterInteractive"

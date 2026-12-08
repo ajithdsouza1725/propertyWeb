@@ -14,29 +14,67 @@ import { adminDashboardApiEnabled } from "@/lib/admin-dev";
 import { useAccessToken } from "@/lib/use-access-token";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { Download, MessageSquare, Phone, Mail, Trash2, Pencil } from "lucide-react";
+import { Download, MessageSquare, Phone, Mail, Trash2, Pencil, KanbanSquare, CalendarDays } from "lucide-react";
+import { PipelineDialog, PipelineSummary, StageBadge, FollowUpHint } from "@/components/admin/lead-pipeline";
+import { SalesOwnerCell } from "@/components/admin/sales-owner-cell";
 
-function statusBadge(status: string) {
-  switch ((status ?? "").toUpperCase()) {
-    case "NEW":
-      return <Badge className="bg-blue-100 text-blue-700 border-blue-200 hover:bg-blue-100">New</Badge>;
-    case "ASSIGNED":
-      return <Badge className="bg-amber-100 text-amber-700 border-amber-200 hover:bg-amber-100">Assigned</Badge>;
-    case "CLOSED":
-      return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 hover:bg-emerald-100">Closed</Badge>;
-    case "SPAM":
-      return <Badge variant="outline" className="text-muted-foreground">Spam</Badge>;
-    default:
-      return <Badge variant="outline">{status}</Badge>;
+type AdminEnquiry = {
+  id: number;
+  propertyId?: number | null;
+  propertyTitle?: string | null;
+  buyerName?: string;
+  buyerPhone?: string | null;
+  buyerEmail?: string | null;
+  message?: string | null;
+  source?: string | null;
+  status?: string | null;
+  stage?: string;
+  visitDate?: string | null;
+  visitSlot?: string | null;
+  adminNotes?: string | null;
+  followUpOn?: string | null;
+  dealValue?: number | null;
+  assignedSellerId?: number | null;
+  assignedSalesId?: number | null;
+  assignedSalesName?: string | null;
+  firstContactedAt?: string | null;
+  createdAt?: string | null;
+};
+
+type SellerOption = {
+  id: number;
+  fullName?: string | null;
+  businessName?: string | null;
+  email?: string | null;
+};
+
+type EnquiryEditForm = {
+  id?: number;
+  buyerName?: string;
+  buyerPhone?: string;
+  buyerEmail?: string;
+  message?: string;
+};
+
+type EnquiriesPage = { rows: AdminEnquiry[]; totalPages: number; totalElements: number; error: string | null };
+
+/** One page of enquiries for a query string. Never throws: failures come back as `error`. */
+async function fetchEnquiriesPage(token: string | null, listQs: string): Promise<EnquiriesPage> {
+  try {
+    const res = await apiFetch<PageResponse<AdminEnquiry>>(`/api/admin/enquiries?${listQs}`, {
+      token: token ?? undefined,
+    });
+    return { rows: res.content ?? [], totalPages: res.totalPages, totalElements: res.totalElements, error: null };
+  } catch (e: unknown) {
+    return { rows: [], totalPages: 0, totalElements: 0, error: getApiErrorMessage(e, "Could not load enquiries.") };
   }
 }
 
 export default function AdminEnquiriesPage() {
   const token = useAccessToken();
   const apiOk = adminDashboardApiEnabled(token);
-  const [rows, setRows] = useState<any[]>([]);
-  const [sellers, setSellers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [rows, setRows] = useState<AdminEnquiry[]>([]);
+  const [sellers, setSellers] = useState<SellerOption[]>([]);
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const [status, setStatus] = useState<string>("all");
@@ -52,9 +90,10 @@ export default function AdminEnquiriesPage() {
   const [selectedSellerByEnquiry, setSelectedSellerByEnquiry] = useState<Record<string, string>>({});
   const [selectedStatusByEnquiry, setSelectedStatusByEnquiry] = useState<Record<string, string>>({});
   const [exporting, setExporting] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [pipelineLead, setPipelineLead] = useState<AdminEnquiry | null>(null);
+  const [summaryKey, setSummaryKey] = useState(0);
   const [editEnqOpen, setEditEnqOpen] = useState(false);
-  const [editEnqForm, setEditEnqForm] = useState<Record<string, any>>({});
+  const [editEnqForm, setEditEnqForm] = useState<EnquiryEditForm>({});
   const [editEnqSaving, setEditEnqSaving] = useState(false);
   const [editEnqError, setEditEnqError] = useState<string | null>(null);
 
@@ -65,8 +104,8 @@ export default function AdminEnquiriesPage() {
 
   useEffect(() => {
     let mounted = true;
-    if (!apiOk) { setLoading(false); setRows([]); setSellers([]); return; }
-    apiFetch<any[]>("/api/admin/sellers", { token: token ?? undefined })
+    if (!apiOk) return;
+    apiFetch<SellerOption[]>("/api/admin/sellers", { token: token ?? undefined })
       .then((r) => { if (!mounted) return; setSellers(Array.isArray(r) ? r : []); })
       .catch(() => { if (!mounted) return; setSellers([]); });
     return () => { mounted = false; };
@@ -83,32 +122,50 @@ export default function AdminEnquiriesPage() {
     return qs;
   }, [status, debouncedQ, dateFrom, dateTo, sellerFilter]);
 
+  // Back to the first page when a filter changes (adjusting state during render).
+  const pageResetKey = JSON.stringify([debouncedQ, dateFrom, dateTo, sellerFilter]);
+  const [prevPageResetKey, setPrevPageResetKey] = useState(pageResetKey);
+  if (prevPageResetKey !== pageResetKey) {
+    setPrevPageResetKey(pageResetKey);
+    setPage(0);
+  }
+
+  const listQs = useMemo(() => {
+    const qs = buildFilterQs();
+    qs.set("page", String(page));
+    qs.set("size", "12");
+    return qs.toString();
+  }, [buildFilterQs, page]);
+
+  // Loading / error belong to the last finished request for this exact query.
+  const loadKey = `${token}|${listQs}`;
+  const [loaded, setLoaded] = useState<{ key: string; error: string | null } | null>(null);
+  const [reloading, setReloading] = useState(false);
+  const loading = apiOk && (loaded?.key !== loadKey || reloading);
+  const loadError = loaded?.key === loadKey ? loaded.error : null;
+
+  /** Manual reload after an action (assign, status change, edit, delete, pipeline save). */
   const loadEnquiries = useCallback(async () => {
     if (!apiOk) return;
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const qs = buildFilterQs();
-      qs.set("page", String(page));
-      qs.set("size", "12");
-      const res = await apiFetch<PageResponse<any>>(`/api/admin/enquiries?${qs.toString()}`, {
-        token: token ?? undefined,
-      });
-      setRows(res.content ?? []);
-      setTotalPages(res.totalPages);
-      setTotalElements(res.totalElements);
-    } catch (e: unknown) {
-      setLoadError(getApiErrorMessage(e, "Could not load enquiries."));
-      setRows([]);
-      setTotalPages(0);
-      setTotalElements(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [token, page, buildFilterQs, apiOk]);
+    setReloading(true);
+    setLoaded({ key: loadKey, error: null });
+    const r = await fetchEnquiriesPage(token, listQs);
+    setRows(r.rows);
+    setTotalPages(r.totalPages);
+    setTotalElements(r.totalElements);
+    setLoaded({ key: loadKey, error: r.error });
+    setReloading(false);
+  }, [token, listQs, loadKey, apiOk]);
 
-  useEffect(() => { loadEnquiries(); }, [loadEnquiries]);
-  useEffect(() => { setPage(0); }, [debouncedQ, dateFrom, dateTo, sellerFilter]);
+  useEffect(() => {
+    if (!apiOk) return;
+    void fetchEnquiriesPage(token, listQs).then((r) => {
+      setRows(r.rows);
+      setTotalPages(r.totalPages);
+      setTotalElements(r.totalElements);
+      setLoaded({ key: loadKey, error: r.error });
+    });
+  }, [token, listQs, loadKey, apiOk]);
 
   const pageInfo = useMemo(() => {
     if (totalElements === 0) return "0 leads";
@@ -150,9 +207,21 @@ export default function AdminEnquiriesPage() {
         </Button>
       </div>
 
+      {apiOk && <PipelineSummary token={token ?? undefined} refreshKey={summaryKey} />}
+
       {loadError && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>
       )}
+
+      <PipelineDialog
+        lead={pipelineLead}
+        token={token ?? undefined}
+        onClose={() => setPipelineLead(null)}
+        onSaved={() => {
+          setSummaryKey((k) => k + 1);
+          loadEnquiries();
+        }}
+      />
 
       <Card>
         <CardContent className="p-5">
@@ -231,7 +300,7 @@ export default function AdminEnquiriesPage() {
                 <TableRow className="bg-muted/30">
                   <TableHead>#</TableHead>
                   <TableHead>Buyer</TableHead>
-                  <TableHead>Property</TableHead>
+                  <TableHead>Property &amp; pipeline</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Assign to Seller</TableHead>
                   <TableHead className="text-right">Date</TableHead>
@@ -302,6 +371,35 @@ export default function AdminEnquiriesPage() {
                         <TableCell className="pt-4">
                           <div className="text-sm font-medium">{e.propertyTitle ?? `Property #${e.propertyId}`}</div>
                           <Badge variant="outline" className="mt-1 text-xs capitalize">{String(e.source ?? "website")}</Badge>
+                          {e.visitDate && (
+                            <div className="mt-1 flex items-center gap-1 text-xs font-medium text-violet-700">
+                              <CalendarDays className="size-3" />
+                              Visit {new Date(e.visitDate + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" })}
+                              {e.visitSlot ? ` · ${e.visitSlot}` : ""}
+                            </div>
+                          )}
+                          <div className="mt-2 flex items-center gap-1.5">
+                            <StageBadge stage={e.stage} />
+                            <button
+                              type="button"
+                              className="flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                              onClick={() => setPipelineLead(e)}
+                            >
+                              <KanbanSquare className="size-3" /> Update
+                            </button>
+                          </div>
+                          <FollowUpHint followUpOn={e.followUpOn} stage={e.stage} />
+                          {e.adminNotes && (
+                            <p className="mt-1 line-clamp-2 max-w-55 text-[11px] text-muted-foreground">Note: {e.adminNotes}</p>
+                          )}
+                          <SalesOwnerCell
+                            token={token ?? undefined}
+                            enquiryId={e.id}
+                            assignedSalesId={e.assignedSalesId}
+                            assignedSalesName={e.assignedSalesName}
+                            firstContactedAt={e.firstContactedAt}
+                            onChanged={() => setSummaryKey((k) => k + 1)}
+                          />
                         </TableCell>
                         <TableCell className="pt-3">
                           <div className="flex items-center gap-1.5">

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -13,18 +14,49 @@ import { apiFetch } from "@/lib/api";
 import { adminDashboardApiEnabled } from "@/lib/admin-dev";
 import { useAccessToken } from "@/lib/use-access-token";
 
+type AdminLocality = {
+  id: number;
+  city: string;
+  name: string;
+  slug: string;
+  imageUrl?: string | null;
+  description?: string | null;
+  isFeatured: boolean;
+  isActive: boolean;
+  guideIntro?: string | null;
+  schools?: string | null;
+  hospitals?: string | null;
+  commute?: string | null;
+  upcoming?: string | null;
+};
+
+type GuideKey = "guideIntro" | "schools" | "hospitals" | "commute" | "upcoming";
+
+/** Area guide fields shown on the public locality page; each section appears only when filled. */
+const GUIDE_FIELDS: { key: GuideKey; label: string; hint: string; rows: number }[] = [
+  { key: "guideIntro", label: "Intro", hint: "A sentence or two about the area.", rows: 3 },
+  { key: "schools", label: "Schools & colleges", hint: "One per line.", rows: 3 },
+  { key: "hospitals", label: "Hospitals", hint: "One per line.", rows: 3 },
+  { key: "commute", label: "Getting around", hint: "One per line: bus stands, stations, main roads.", rows: 3 },
+  { key: "upcoming", label: "What's being built", hint: "One per line: new projects, roads, public works.", rows: 3 },
+];
+
+const EMPTY_GUIDE: Record<GuideKey, string> = { guideIntro: "", schools: "", hospitals: "", commute: "", upcoming: "" };
+
+const NO_ROWS: AdminLocality[] = [];
+
 export default function AdminLocationsPage() {
   const token = useAccessToken();
   const apiOk = adminDashboardApiEnabled(token);
-  const [rows, setRows] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [fetchedRows, setRows] = useState<AdminLocality[]>([]);
+  const rows = apiOk ? fetchedRows : NO_ROWS;
   const [q, setQ] = useState("");
   const [active, setActive] = useState<string>("any");
 
   const confirm = useConfirm();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [mode, setMode] = useState<"create" | "edit">("create");
-  const [editing, setEditing] = useState<any | null>(null);
+  const [editing, setEditing] = useState<AdminLocality | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
@@ -36,6 +68,7 @@ export default function AdminLocationsPage() {
     description: "",
     isFeatured: "no" as "yes" | "no",
     isActive: "yes" as "yes" | "no",
+    ...EMPTY_GUIDE,
   });
 
   const canSave = useMemo(() => {
@@ -45,18 +78,18 @@ export default function AdminLocationsPage() {
     return true;
   }, [apiOk, form.city, form.name]);
 
+  // Loading is derived from the filters of the last finished request.
+  const loadKey = `${token}|${q}|${active}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const loading = apiOk && loadedKey !== loadKey;
+
   useEffect(() => {
     let mounted = true;
-    if (!apiOk) {
-      setLoading(false);
-      setRows([]);
-      return;
-    }
-    setLoading(true);
+    if (!apiOk) return;
     const params = new URLSearchParams();
     if (q.trim()) params.set("q", q.trim());
     if (active !== "any") params.set("active", active);
-    apiFetch<any[]>(`/api/admin/locations${params.toString() ? `?${params.toString()}` : ""}`, {
+    apiFetch<AdminLocality[]>(`/api/admin/locations${params.toString() ? `?${params.toString()}` : ""}`, {
       token: token ?? undefined,
     })
       .then((r) => {
@@ -69,19 +102,19 @@ export default function AdminLocationsPage() {
       })
       .finally(() => {
         if (!mounted) return;
-        setLoading(false);
+        setLoadedKey(loadKey);
       });
     return () => {
       mounted = false;
     };
-  }, [token, q, active, apiOk]);
+  }, [token, q, active, apiOk, loadKey]);
 
   async function refresh() {
     if (!apiOk) return;
     const params = new URLSearchParams();
     if (q.trim()) params.set("q", q.trim());
     if (active !== "any") params.set("active", active);
-    const r = await apiFetch<any[]>(`/api/admin/locations${params.toString() ? `?${params.toString()}` : ""}`, {
+    const r = await apiFetch<AdminLocality[]>(`/api/admin/locations${params.toString() ? `?${params.toString()}` : ""}`, {
       token: token ?? undefined,
     });
     setRows(r);
@@ -94,7 +127,7 @@ export default function AdminLocationsPage() {
         <div>
           <h1 className="text-2xl font-black tracking-tight md:text-3xl">Manage locations</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Add/edit localities, slugs, and featured localities.
+            Add/edit localities, slugs, featured localities and each area&apos;s guide.
           </p>
         </div>
         <Button
@@ -109,6 +142,7 @@ export default function AdminLocationsPage() {
               description: "",
               isFeatured: "no",
               isActive: "yes",
+              ...EMPTY_GUIDE,
             });
             setDialogOpen(true);
           }}
@@ -118,7 +152,7 @@ export default function AdminLocationsPage() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{mode === "create" ? "Add locality" : "Edit locality"}</DialogTitle>
           </DialogHeader>
@@ -149,7 +183,7 @@ export default function AdminLocationsPage() {
               onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
             />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Select value={form.isFeatured} onValueChange={(v) => setForm((p) => ({ ...p, isFeatured: v as any }))}>
+              <Select value={form.isFeatured} onValueChange={(v) => setForm((p) => ({ ...p, isFeatured: v as "yes" | "no" }))}>
                 <SelectTrigger className="h-11">
                   <SelectValue placeholder="Featured" />
                 </SelectTrigger>
@@ -158,7 +192,7 @@ export default function AdminLocationsPage() {
                   <SelectItem value="yes">Featured</SelectItem>
                 </SelectContent>
               </Select>
-              <Select value={form.isActive} onValueChange={(v) => setForm((p) => ({ ...p, isActive: v as any }))}>
+              <Select value={form.isActive} onValueChange={(v) => setForm((p) => ({ ...p, isActive: v as "yes" | "no" }))}>
                 <SelectTrigger className="h-11">
                   <SelectValue placeholder="Active" />
                 </SelectTrigger>
@@ -168,6 +202,25 @@ export default function AdminLocationsPage() {
                 </SelectContent>
               </Select>
             </div>
+
+            <fieldset className="mt-2 grid gap-3 border-t pt-4">
+              <legend className="text-sm font-semibold">Area guide</legend>
+              <p className="rounded-md border border-gold/40 bg-gold/10 px-3 py-2 text-xs text-foreground">
+                Check facts before publishing. Only add schools, hospitals, transport and projects you have verified;
+                leave a field empty and its section stays hidden on the locality page.
+              </p>
+              {GUIDE_FIELDS.map((f) => (
+                <label key={f.key} className="grid gap-1 text-sm font-medium">
+                  {f.label}
+                  <Textarea
+                    rows={f.rows}
+                    value={form[f.key]}
+                    onChange={(e) => setForm((p) => ({ ...p, [f.key]: e.target.value }))}
+                  />
+                  <span className="text-xs font-normal text-muted-foreground">{f.hint}</span>
+                </label>
+              ))}
+            </fieldset>
 
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
@@ -187,6 +240,12 @@ export default function AdminLocationsPage() {
                       description: form.description || null,
                       isFeatured: form.isFeatured === "yes",
                       isActive: form.isActive === "yes",
+                      // Empty strings clear a field; the API trims and drops blank lines.
+                      guideIntro: form.guideIntro,
+                      schools: form.schools,
+                      hospitals: form.hospitals,
+                      commute: form.commute,
+                      upcoming: form.upcoming,
                     };
                     if (mode === "create") {
                       await apiFetch("/api/admin/locations", {
@@ -293,6 +352,11 @@ export default function AdminLocationsPage() {
                                 description: l.description ?? "",
                                 isFeatured: l.isFeatured ? "yes" : "no",
                                 isActive: l.isActive ? "yes" : "no",
+                                guideIntro: l.guideIntro ?? "",
+                                schools: l.schools ?? "",
+                                hospitals: l.hospitals ?? "",
+                                commute: l.commute ?? "",
+                                upcoming: l.upcoming ?? "",
                               });
                               setDialogOpen(true);
                             }}
