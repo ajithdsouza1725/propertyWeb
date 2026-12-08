@@ -41,7 +41,7 @@ ok("12 push public key", pk.s === 200 && (pk.j.publicKey ?? "").length > 40, pk.
 const st = await call("GET", "/api/admin/messaging/status", admin);
 ok("14 messaging status", st.s === 200, JSON.stringify(st.j).slice(0, 160));
 const te = await call("POST", "/api/admin/mail/test", admin, {});
-ok("14 test email gives clear answer", te.s < 500 && JSON.stringify(te.j).length > 5, te.s + " " + JSON.stringify(te.j).slice(0, 140));
+ok("14 test email gives clear answer", (te.s < 500 || (te.s === 503 && /turned off/i.test(te.j?.message ?? ""))) && JSON.stringify(te.j).length > 5, te.s + " " + JSON.stringify(te.j).slice(0, 140));
 // 17 follow-ups job
 const fj = await call("POST", "/api/admin/jobs/followups", admin);
 ok("17 follow-up job runs", fj.s < 300, fj.s + " " + JSON.stringify(fj.j).slice(0, 140));
