@@ -27,4 +27,8 @@ public interface SavedPropertyRepository extends JpaRepository<SavedPropertyEnti
   Page<SavedPropertyEntity> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
   long countByUserId(Long userId);
+
+  /** Everyone who saved a listing, with their account loaded (price-drop alerts). */
+  @EntityGraph(attributePaths = {"user"})
+  List<SavedPropertyEntity> findAllByPropertyId(Long propertyId);
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { reportError } from "@/lib/report-error";
 import { useSiteSettings } from "@/lib/use-site-settings";
 import { buildWhatsAppURL } from "@/lib/whatsapp";
 
@@ -37,6 +38,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   const settings = useSiteSettings();
   useEffect(() => {
     console.error(error);
+    reportError(error, { digest: error.digest });
   }, [error]);
   const phone = settings.supportPhone.trim();
   const whatsapp = settings.whatsapp.trim();

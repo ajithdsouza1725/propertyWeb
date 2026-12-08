@@ -39,6 +39,7 @@ public class EnquiryController {
   private final MailNotificationService mail;
   private final InAppNotificationService inApp;
   private final com.mangalorehomes.propertyweb.sales.LeadService leadService;
+  private final com.mangalorehomes.propertyweb.messaging.LeadWebhook leadWebhook;
 
   public EnquiryController(
       EnquiryRepository enquiries,
@@ -46,8 +47,10 @@ public class EnquiryController {
       UserRepository users,
       MailNotificationService mail,
       InAppNotificationService inApp,
-      com.mangalorehomes.propertyweb.sales.LeadService leadService) {
+      com.mangalorehomes.propertyweb.sales.LeadService leadService,
+      com.mangalorehomes.propertyweb.messaging.LeadWebhook leadWebhook) {
     this.leadService = leadService;
+    this.leadWebhook = leadWebhook;
     this.enquiries = enquiries;
     this.properties = properties;
     this.users = users;
@@ -132,6 +135,7 @@ public class EnquiryController {
     e.updatedAt = Instant.now();
     e = enquiries.save(e);
     mail.notifyAdminNewEnquiry(e.id, property.title, e.name);
+    leadWebhook.send(leadWebhook.lead("enquiry", e.id, e.name, e.phone, e.email, e.message, e.source, property));
     return java.util.Map.of("id", e.id, "status", e.status.name());
   }
 

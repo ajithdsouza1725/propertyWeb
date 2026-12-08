@@ -109,6 +109,8 @@ public class AdminController {
               m.put("approvalStatus", p.approvalStatus == null ? null : p.approvalStatus.name());
               m.put("listingStatus", p.listingStatus == null ? null : p.listingStatus.name());
               m.put("isFeatured", p.isFeatured);
+    m.put("featuredUntil", p.featuredUntil);
+              m.put("featuredUntil", p.featuredUntil);
               m.put("rejectionReason", p.rejectionReason);
               m.put("createdAt", p.createdAt);
               m.put("listingCode", p.listingCode);
@@ -291,6 +293,8 @@ public class AdminController {
     if (body.containsKey("furnishingStatus")) p.furnishingStatus = PropertyEntity.normalizeFurnishing(str(body.get("furnishingStatus")));
     if (body.containsKey("possessionStatus")) p.possessionStatus = PropertyEntity.normalizePossession(str(body.get("possessionStatus")));
     if (body.containsKey("isFeatured")) p.isFeatured = Boolean.TRUE.equals(body.get("isFeatured"));
+    if (body.containsKey("featuredDays")) p.featuredUntil = featuredUntil(body.get("featuredDays"));
+    if (!p.isFeatured) p.featuredUntil = null;
     if (body.containsKey("isVerified") && !Boolean.TRUE.equals(body.get("isVerified"))) p.clearVerification();
     if (body.containsKey("availableFrom")) {
       var raw = str(body.get("availableFrom"));
@@ -386,13 +390,34 @@ public class AdminController {
 
   // ── Admin toggle featured ─────────────────────────────────────────────
 
+  /** Toggles featured. {@code days} (1-365) gives a paid/limited period that ends automatically. */
   @PostMapping("/properties/{id}/featured")
-  public Object toggleFeatured(@PathVariable Long id) {
+  public Object toggleFeatured(
+      @PathVariable Long id, @org.springframework.web.bind.annotation.RequestParam(required = false) Integer days) {
     var p = properties.findById(id).orElseThrow(() -> new IllegalArgumentException("Not found"));
-    p.isFeatured = !p.isFeatured;
+    p.isFeatured = days != null ? true : !p.isFeatured;
+    p.featuredUntil = p.isFeatured ? featuredUntil(days) : null;
     p.updatedAt = Instant.now();
     properties.save(p);
-    return Map.of("id", p.id, "isFeatured", p.isFeatured);
+    var out = new java.util.HashMap<String, Object>();
+    out.put("id", p.id);
+    out.put("isFeatured", p.isFeatured);
+    out.put("featuredUntil", p.featuredUntil);
+    return out;
+  }
+
+  /** End of a featured period of {@code days} days from now; null/0 means no end date. */
+  private static Instant featuredUntil(Object days) {
+    if (days == null || String.valueOf(days).isBlank()) return null;
+    int d;
+    try {
+      d = (int) Math.round(Double.parseDouble(String.valueOf(days)));
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException("Featured days must be a number.");
+    }
+    if (d == 0) return null;
+    if (d < 1 || d > 365) throw new IllegalArgumentException("Featured days must be between 1 and 365.");
+    return Instant.now().plus(java.time.Duration.ofDays(d));
   }
 
   // ── Admin delete property (soft delete: enquiries and history are kept) ──

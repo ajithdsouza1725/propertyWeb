@@ -40,7 +40,7 @@ public class ListingExpiryJob {
   @Transactional
   public void expireListings() {
     var now = Instant.now();
-    var expired = properties.findAll().stream()
+    var expired = properties.findAllWithOwner().stream()
         .filter(p -> p.approvalStatus == ApprovalStatus.approved)
         .filter(p -> p.listingStatus == ListingStatus.active)
         .filter(p -> p.expiresAt != null && p.expiresAt.isBefore(now))
@@ -67,7 +67,7 @@ public class ListingExpiryJob {
   @Transactional
   public void remindBeforeExpiry() {
     var now = Instant.now();
-    var due = properties.findAll().stream()
+    var due = properties.findAllWithOwner().stream()
         .filter(p -> p.approvalStatus == ApprovalStatus.approved)
         .filter(p -> p.listingStatus == ListingStatus.active)
         .filter(p -> p.expiresAt != null && p.expiresAt.isAfter(now))

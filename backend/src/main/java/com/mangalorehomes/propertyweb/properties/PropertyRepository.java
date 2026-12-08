@@ -12,6 +12,18 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PropertyRepository extends JpaRepository<PropertyEntity, Long> {
+
+  /** Live or not, listings whose price differs from the last price buyers were alerted about. */
+  @Query("select p from PropertyEntity p left join fetch p.user where p.alertedPrice is null or p.alertedPrice <> p.price")
+  List<PropertyEntity> findWithUnalertedPrice();
+
+  /** All listings with their owner loaded (scheduled jobs read owner ids outside a web request). */
+  @Query("select p from PropertyEntity p left join fetch p.user")
+  List<PropertyEntity> findAllWithOwner();
+
+  /** Featured listings whose paid/limited period has ended. */
+  @Query("select p from PropertyEntity p left join fetch p.user where p.isFeatured = true and p.featuredUntil is not null and p.featuredUntil < :now")
+  List<PropertyEntity> findFeaturedEndedBefore(@Param("now") java.time.Instant now);
   long countByApprovalStatus(ApprovalStatus approvalStatus);
 
   long countByUserId(Long userId);

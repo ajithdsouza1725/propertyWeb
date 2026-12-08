@@ -1,6 +1,7 @@
 package com.mangalorehomes.propertyweb.admin;
 
 import com.mangalorehomes.propertyweb.messaging.FollowUpJob;
+import com.mangalorehomes.propertyweb.properties.ListingAlertsJob;
 import com.mangalorehomes.propertyweb.properties.ListingExpiryJob;
 import java.util.Map;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,10 +17,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminJobsController {
   private final ListingExpiryJob listingJob;
   private final FollowUpJob followUps;
+  private final ListingAlertsJob alerts;
 
-  public AdminJobsController(ListingExpiryJob listingJob, FollowUpJob followUps) {
+  public AdminJobsController(ListingExpiryJob listingJob, FollowUpJob followUps, ListingAlertsJob alerts) {
     this.listingJob = listingJob;
     this.followUps = followUps;
+    this.alerts = alerts;
+  }
+
+  /** Price-drop alerts to savers and ending featured periods (normally every 15 minutes). */
+  @PostMapping("/listing-alerts")
+  public Map<String, Object> listingAlerts() {
+    return alerts.run();
   }
 
   /**

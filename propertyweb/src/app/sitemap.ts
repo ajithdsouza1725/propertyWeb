@@ -6,7 +6,7 @@ import { getBuilders } from "@/lib/builders";
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-type Property = { slug: string; updatedAt?: string };
+type Property = { slug: string; updatedAt?: string; localitySlug?: string | null; propertyTypeSlug?: string | null };
 type Locality = { slug: string };
 
 async function fetchJson<T>(path: string): Promise<T> {
@@ -60,6 +60,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // Dynamic property pages
   let propertyPages: MetadataRoute.Sitemap = [];
+  let comboPages: MetadataRoute.Sitemap = [];
   try {
     // The API caps page size at 50, so walk every page (bounded to 200 pages = 10k listings).
     const props: Property[] = [];
@@ -77,6 +78,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly" as const,
       priority: 0.8,
     }));
+    // "<Type> in <Area>" landing pages, only where at least one listing is live.
+    const combos = new Set(
+      props
+        .filter((p) => p.localitySlug && p.propertyTypeSlug)
+        .map((p) => `${p.localitySlug}/${p.propertyTypeSlug}`),
+    );
+    comboPages = [...combos].map((c) => ({
+      url: `${base}/locality/${c}`,
+      changeFrequency: "daily" as const,
+      priority: 0.7,
+    }));
   } catch {}
 
   // Dynamic locality pages
@@ -92,5 +104,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch {}
 
-  return [...staticPages, ...propertyPages, ...localityPages];
+  return [...staticPages, ...propertyPages, ...localityPages, ...comboPages];
 }

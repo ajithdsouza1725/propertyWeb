@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicContactController {
 
   private final ContactMessageRepository messages;
+  private final com.mangalorehomes.propertyweb.messaging.LeadWebhook leadWebhook;
 
   // ── Simple IP-based rate limiter ────────────────────────────────────
   // Max 5 contact submissions per IP per 10-minute window. In-memory — resets
@@ -24,8 +25,10 @@ public class PublicContactController {
   private static final long WINDOW_MS = 10 * 60 * 1000; // 10 minutes
   private final ConcurrentHashMap<String, long[]> ipHits = new ConcurrentHashMap<>();
 
-  public PublicContactController(ContactMessageRepository messages) {
+  public PublicContactController(
+      ContactMessageRepository messages, com.mangalorehomes.propertyweb.messaging.LeadWebhook leadWebhook) {
     this.messages = messages;
+    this.leadWebhook = leadWebhook;
   }
 
   @PostMapping("/contact")
@@ -48,6 +51,7 @@ public class PublicContactController {
     m.message = req.message().trim();
     m.createdAt = Instant.now();
     m = messages.save(m);
+    leadWebhook.send(leadWebhook.lead("contact", m.id, m.name, m.phone, m.email, m.message, "contact-form", null));
     return Map.of("id", m.id, "ok", true);
   }
 

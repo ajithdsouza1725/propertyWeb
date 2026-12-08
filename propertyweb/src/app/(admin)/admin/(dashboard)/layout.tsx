@@ -3,6 +3,7 @@ import { AppSidebar } from "@/components/app/app-sidebar";
 import { AppTopbar } from "@/components/app/app-topbar";
 import { AdminGuard } from "@/components/admin/admin-guard";
 import {
+  Bug,
   UserCheck,
   BarChart3,
   BookOpen,
@@ -57,6 +58,7 @@ export default function AdminDashboardLayout({
 
             // ── Config
             { href: "/admin/settings", label: "Settings", icon: <Settings className="size-4" />, group: "System" },
+            { href: "/admin/errors", label: "Site errors", icon: <Bug className="size-4" />, group: "System" },
             { href: "/admin/terms", label: "Terms", icon: <BookOpen className="size-4" />, group: "System" },
             { href: "/admin/fees", label: "Fees", icon: <BookOpen className="size-4" />, group: "System" },
             { href: "/admin/privacy", label: "Privacy", icon: <Scale className="size-4" />, group: "System" },

@@ -8,6 +8,7 @@ import type { PageResponse } from "@/lib/page-response";
 import { fetchPublicLocalities, type PublicLocality } from "@/lib/catalog";
 import { formatCompactINR } from "@/lib/format";
 import { PriceTrend } from "@/components/locality/price-trend";
+import { typePlural } from "@/lib/seo-combos";
 
 async function getLocality(slug: string) {
   const all = await fetchPublicLocalities();
@@ -94,6 +95,14 @@ export default async function LocalityPage({
   if (!locality) notFound();
 
   const [{ rows: listings, total }, guide] = await Promise.all([getLocalityListings(slug), getLocalityGuide(slug)]);
+  // "<Type> in <Area>" links, e.g. Apartments (4) → /locality/kadri/apartment
+  const typeCounts = new Map<string, [string, string, number]>();
+  for (const p of listings) {
+    if (!p.propertyTypeSlug) continue;
+    const cur = typeCounts.get(p.propertyTypeSlug);
+    typeCounts.set(p.propertyTypeSlug, [p.propertyTypeSlug, p.propertyType, (cur?.[2] ?? 0) + 1]);
+  }
+  const typesHere = [...typeCounts.values()].sort((a, b) => b[2] - a[2]);
 
   // Area guide: each part shows only when the team has filled it in.
   const guideSections = [
@@ -232,6 +241,22 @@ export default async function LocalityPage({
       </div>
 
       <section className="mx-auto max-w-7xl px-6 py-16 lg:px-10 lg:py-24">
+        {typesHere.length > 1 && (
+          <nav aria-label={`Property types in ${locality.name}`} className="mb-12">
+            <ul className="flex flex-wrap gap-2">
+              {typesHere.map(([tSlug, tName, n]) => (
+                <li key={tSlug}>
+                  <Link
+                    href={`/locality/${slug}/${tSlug}`}
+                    className="inline-block border border-border px-4 py-2 text-sm hover:border-foreground"
+                  >
+                    {typePlural(tName)} <span className="text-muted-foreground">({n})</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
         {listings.length ? (
           <div className="grid gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-3">
             {listings.map((p) => <PublicPropertyCard key={p.id} property={p} />)}

@@ -145,6 +145,14 @@ public class PropertyEntity {
   @Column(name = "expiry_reminded_at")
   public Instant expiryRemindedAt;
 
+  /** Last price that people who saved this listing were alerted about (price-drop alerts). */
+  @Column(name = "alerted_price")
+  public Long alertedPrice;
+
+  /** Featured placement ends at this time; null means no end date. */
+  @Column(name = "featured_until")
+  public Instant featuredUntil;
+
   /** Public reference like RR-2026-0042. Assigned by the database default on insert (V19). */
   @org.hibernate.annotations.Generated(event = org.hibernate.generator.EventType.INSERT)
   @Column(name = "listing_code", insertable = false, updatable = false)

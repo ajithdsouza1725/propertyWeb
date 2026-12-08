@@ -57,6 +57,8 @@ type AdminPropertyDetail = {
   approvalStatus: string;
   rejectionReason?: string | null;
   isFeatured?: boolean;
+  /** ISO time the featured period ends; null = no end date. */
+  featuredUntil?: string | null;
   isVerified?: boolean;
   price?: number | null;
   securityDeposit?: number | null;
@@ -133,6 +135,8 @@ type AdminPropertyEditForm = {
   city?: string;
   furnishingStatus?: string | null;
   isFeatured?: boolean;
+  /** "keep" leaves the end date alone; "0" = no end date; otherwise days from now. */
+  featuredDays?: string;
   /** yyyy-MM-dd or "" to clear. */
   availableFrom?: string;
   videoUrl?: string;
@@ -256,7 +260,14 @@ export default function AdminPropertyReviewPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2 mb-1">
             {approvalBadge(property.approvalStatus)}
-            {property.isFeatured && <Badge className="bg-yellow-100 text-yellow-800 border-yellow-200">Featured</Badge>}
+            {property.isFeatured && (
+              <Badge className="bg-yellow-100 text-yellow-800 border-yellow-200">
+                Featured
+                {property.featuredUntil
+                  ? ` until ${new Date(property.featuredUntil).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
+                  : ""}
+              </Badge>
+            )}
             {property.isVerified && property.verifiedAt && (
               <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200"><ShieldCheck className="size-3 mr-1" />Verified</Badge>
             )}
@@ -616,6 +627,7 @@ export default function AdminPropertyReviewPage() {
                   city: property.city ?? "",
                   furnishingStatus: property.furnishingStatus ?? "",
                   isFeatured: property.isFeatured ?? false,
+                  featuredDays: "keep",
                   availableFrom: property.availableFrom ?? "",
                   videoUrl: property.videoUrl ?? "",
                 });
@@ -755,6 +767,30 @@ export default function AdminPropertyReviewPage() {
                 <input type="checkbox" checked={editForm.isFeatured ?? false} onChange={(e) => setEditForm({ ...editForm, isFeatured: e.target.checked })} className="size-4 rounded border accent-primary" />
                 Featured
               </label>
+              {editForm.isFeatured && (
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">for</span>
+                  <select
+                    value={editForm.featuredDays ?? "keep"}
+                    onChange={(e) => setEditForm({ ...editForm, featuredDays: e.target.value })}
+                    className="h-8 rounded-md border bg-background px-2 text-sm"
+                    aria-label="Featured period"
+                  >
+                    <option value="keep">
+                      {property.isFeatured
+                        ? property.featuredUntil
+                          ? `Keep current end (${new Date(property.featuredUntil).toLocaleDateString("en-IN", { day: "numeric", month: "short" })})`
+                          : "Keep (no end date)"
+                        : "No end date"}
+                    </option>
+                    <option value="7">7 days</option>
+                    <option value="15">15 days</option>
+                    <option value="30">30 days</option>
+                    <option value="90">90 days</option>
+                    {property.isFeatured && property.featuredUntil && <option value="0">No end date</option>}
+                  </select>
+                </label>
+              )}
               <span className="text-xs text-muted-foreground">Verification is managed in the Verification card.</span>
             </div>
             <div className="flex justify-end gap-2 mt-2">
@@ -768,7 +804,16 @@ export default function AdminPropertyReviewPage() {
                     await apiFetch(`/api/admin/properties/${property.id}`, {
                       token: token ?? undefined,
                       method: "PUT",
-                      body: { ...editForm, availableFrom: editForm.availableFrom || null, videoUrl: editForm.videoUrl?.trim() || null },
+                      body: (() => {
+                        const { featuredDays, ...rest } = editForm;
+                        return {
+                          ...rest,
+                          availableFrom: editForm.availableFrom || null,
+                          videoUrl: editForm.videoUrl?.trim() || null,
+                          // A featured period only changes when a length is picked; "keep" leaves it alone.
+                          ...(featuredDays && featuredDays !== "keep" ? { featuredDays: Number(featuredDays) } : {}),
+                        };
+                      })(),
                     });
                     setEditOpen(false);
                     const fresh = await apiFetch<AdminPropertyDetail>(`/api/admin/properties/${property.id}`, { token: token ?? undefined });

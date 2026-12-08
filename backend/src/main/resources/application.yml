@@ -48,6 +48,11 @@ app:
   # Set APP_PRODUCTION=true on the live server. Startup then fails fast on unsafe settings
   # (default JWT secret, mail disabled, localhost links). See ProductionSafetyCheck.
   production: ${APP_PRODUCTION:false}
+  # Send each new lead to an outside CRM (e.g. Leadrat). Off when the URL is empty. See LeadWebhook.
+  lead-webhook:
+    url: ${LEAD_WEBHOOK_URL:}
+    secret: ${LEAD_WEBHOOK_SECRET:}
+    header: ${LEAD_WEBHOOK_HEADER:}
   uploads:
     dir: ${UPLOADS_DIR:${user.home}/.mangalorehomes/uploads}
   mail:

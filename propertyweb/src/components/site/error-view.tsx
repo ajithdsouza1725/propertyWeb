@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
+import { reportError } from "@/lib/report-error";
 import { useSiteSettings } from "@/lib/use-site-settings";
 import { buildWhatsAppURL } from "@/lib/whatsapp";
 
@@ -14,6 +15,7 @@ export function ErrorView({ error, reset }: { error: Error & { digest?: string }
 
   useEffect(() => {
     console.error(error);
+    reportError(error, { digest: error.digest });
   }, [error]);
 
   const phone = settings.supportPhone.trim();

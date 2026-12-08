@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Geist_Mono, Manrope } from "next/font/google";
 import { ScrollAnimateObserver } from "@/components/ui/scroll-animate";
 import { RegisterServiceWorker } from "@/components/pwa/register-sw";
+import { ErrorListener } from "@/components/analytics/error-listener";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -89,6 +90,7 @@ export default function RootLayout({
         {children}
         <ScrollAnimateObserver />
         <RegisterServiceWorker />
+        <ErrorListener />
       </body>
     </html>
   );
