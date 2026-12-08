@@ -23,8 +23,17 @@ function apiOrigin(): string | null {
  * Next.js emits inline bootstrap scripts, so script-src needs 'unsafe-inline' (no nonce middleware).
  * Dev additionally needs 'unsafe-eval' (React Refresh) and websockets (HMR).
  */
+/** Origin of a custom map tile server (NEXT_PUBLIC_MAP_TILE_URL), with {s} subdomains as a wildcard. */
+function mapTileOrigin(): string | null {
+  const raw = process.env.NEXT_PUBLIC_MAP_TILE_URL?.trim();
+  if (!raw) return null;
+  const m = /^https:\/\/([^/]+)/.exec(raw);
+  return m ? `https://${m[1].replace("{s}", "*")}` : null;
+}
+
 function contentSecurityPolicy(): string {
   const api = apiOrigin();
+  const tiles = mapTileOrigin();
   const google = [
     "https://www.googletagmanager.com",
     "https://*.googletagmanager.com",
@@ -47,6 +56,7 @@ function contentSecurityPolicy(): string {
       "blob:",
       "https://images.unsplash.com",
       "https://*.tile.openstreetmap.org",
+      ...(tiles ? [tiles] : []),
       ...(api ? [api] : []),
       ...google,
       "https://*.google.co.in",

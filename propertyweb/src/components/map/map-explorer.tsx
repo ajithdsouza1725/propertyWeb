@@ -7,6 +7,12 @@ import type { Map as LeafletMap, LayerGroup, Marker } from "leaflet";
 import { apiFetch, mediaAbsoluteUrl } from "@/lib/api";
 import { formatCompactINR } from "@/lib/format";
 
+/** Map background. Override with NEXT_PUBLIC_MAP_TILE_URL (e.g. a MapTiler or Mapbox raster URL with key). */
+const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL?.trim() || "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+const TILE_ATTRIBUTION =
+  process.env.NEXT_PUBLIC_MAP_TILE_ATTRIBUTION?.trim() ||
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+
 export type MapPin = {
   id: number;
   slug: string;
@@ -178,6 +184,7 @@ export function MapExplorer({
   const loading = loadedKey !== key;
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<number | null>(null);
+  const [tilesBlocked, setTilesBlocked] = useState(false);
 
   // Create the map once (Leaflet touches window, so it is imported on the client only).
   useEffect(() => {
@@ -185,10 +192,18 @@ export function MapExplorer({
     void import("leaflet").then((L) => {
       if (cancelled || !mapEl.current || mapRef.current) return;
       const map = L.map(mapEl.current, { scrollWheelZoom: true, zoomControl: true }).setView(CENTER, 12);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      }).addTo(map);
+      const tiles = L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(map);
+      // Some office/hotel networks block map tile servers: say so instead of showing a blank grey map.
+      let tileErrors = 0;
+      let tileLoaded = false;
+      tiles.on("tileload", () => {
+        tileLoaded = true;
+        setTilesBlocked(false);
+      });
+      tiles.on("tileerror", () => {
+        tileErrors += 1;
+        if (!tileLoaded && tileErrors >= 4) setTilesBlocked(true);
+      });
       const layer = L.layerGroup().addTo(map);
       layerRef.current = layer;
       leafletRef.current = L;
@@ -344,6 +359,15 @@ export function MapExplorer({
       </aside>
       <div className="relative order-1 h-[55vh] lg:order-2 lg:h-[calc(100dvh-12rem)]">
         <div ref={mapEl} className="absolute inset-0 z-0" aria-label="Map of listings" role="region" />
+        {tilesBlocked ? (
+          <p
+            role="status"
+            className="absolute left-1/2 top-3 z-[400] w-[min(92%,26rem)] -translate-x-1/2 border border-border bg-background/95 px-3 py-2 text-center text-xs text-muted-foreground shadow-sm"
+          >
+            The map background could not load on this network. Pins and the list still work; try another connection to
+            see streets.
+          </p>
+        ) : null}
         <p className="pointer-events-none absolute bottom-2 left-2 z-[400] bg-background/90 px-2 py-1 text-[10px] text-muted-foreground">
           Pins show the approximate area, not the exact address.
         </p>
